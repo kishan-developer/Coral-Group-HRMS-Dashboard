@@ -1,0 +1,273 @@
+@import "tailwindcss";
+
+:root {
+  --background: #fafafa;
+  --foreground: #09090b;
+
+  --card: #ffffff;
+  --card-foreground: #09090b;
+
+  --popover: #ffffff;
+  --popover-foreground: #09090b;
+
+  /* Theme 1: Coral Lime Default (#94cb3d) */
+  --primary: #94cb3d;
+  --primary-foreground: #ffffff;
+  --primary-hover: #82b632;
+  --primary-light: rgba(148, 203, 61, 0.12);
+
+  --secondary: #f4f4f5;
+  --secondary-foreground: #18181b;
+
+  --muted: #f4f4f5;
+  --muted-foreground: #71717a;
+
+  --accent: #f4f4f5;
+  --accent-foreground: #18181b;
+
+  --destructive: #ef4444;
+  --destructive-foreground: #fafafa;
+
+  --border: #e4e4e7;
+  --input: #e4e4e7;
+  --ring: #94cb3d;
+
+  --radius: 0.25rem;
+}
+
+.dark {
+  --background: #09090b;
+  --foreground: #f4f4f5;
+
+  --card: #121215;
+  --card-foreground: #f4f4f5;
+
+  --popover: #121215;
+  --popover-foreground: #f4f4f5;
+
+  --primary: #94cb3d;
+  --primary-foreground: #ffffff;
+  --primary-hover: #82b632;
+  --primary-light: rgba(148, 203, 61, 0.15);
+
+  --secondary: #27272a;
+  --secondary-foreground: #fafafa;
+
+  --muted: #18181b;
+  --muted-foreground: #a1a1aa;
+
+  --accent: #27272a;
+  --accent-foreground: #fafafa;
+
+  --destructive: #7f1d1d;
+  --destructive-foreground: #fafafa;
+
+  --border: #27272a;
+  --input: #27272a;
+  --ring: #94cb3d;
+}
+
+/* 5 Dynamic Enterprise Theme Palettes */
+[data-theme="lime"] {
+  --primary: #94cb3d;
+  --primary-hover: #82b632;
+  --primary-light: rgba(148, 203, 61, 0.15);
+  --ring: #94cb3d;
+}
+
+[data-theme="sapphire"] {
+  --primary: #2563eb;
+  --primary-hover: #1d4ed8;
+  --primary-light: rgba(37, 99, 235, 0.15);
+  --ring: #2563eb;
+}
+
+[data-theme="emerald"] {
+  --primary: #10b981;
+  --primary-hover: #059669;
+  --primary-light: rgba(16, 185, 129, 0.15);
+  --ring: #10b981;
+}
+
+[data-theme="amethyst"] {
+  --primary: #8b5cf6;
+  --primary-hover: #7c3aed;
+  --primary-light: rgba(139, 92, 246, 0.15);
+  --ring: #8b5cf6;
+}
+
+[data-theme="slate"] {
+  --primary: #475569;
+  --primary-hover: #334155;
+  --primary-light: rgba(71, 85, 105, 0.15);
+  --ring: #475569;
+}
+
+/* Dynamic CSS Variable Overrides for hardcoded brand utilities */
+.bg-\[\#94cb3d\], .bg-brand {
+  background-color: var(--primary) !important;
+}
+
+.hover\:bg-\[\#7ab52f\]:hover, .hover\:bg-\[\#82b632\]:hover {
+  background-color: var(--primary-hover) !important;
+}
+
+.text-\[\#94cb3d\], .text-brand {
+  color: var(--primary) !important;
+}
+
+.hover\:text-\[\#94cb3d\]:hover {
+  color: var(--primary-hover) !important;
+}
+
+.border-\[\#94cb3d\] {
+  border-color: var(--primary) !important;
+}
+
+.hover\:border-\[\#94cb3d\]\/40:hover {
+  border-color: var(--primary) !important;
+}
+
+.bg-\[\#94cb3d\]\/10, .bg-\[\#94cb3d\]\/15, .bg-\[\#94cb3d\]\/20, .bg-\[\#94cb3d\]\/25 {
+  background-color: var(--primary-light) !important;
+}
+
+.border-\[\#94cb3d\]\/30 {
+  border-color: var(--primary) !important;
+  opacity: 0.6;
+}
+
+@theme inline {
+  --font-sans: var(--font-poppins), system-ui, -apple-system, sans-serif;
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--color-card-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-primary-hover: var(--primary-hover);
+  --color-primary-light: var(--primary-light);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-border: var(--border);
+  --color-ring: var(--ring);
+}
+
+body {
+  background-color: var(--background);
+  color: var(--foreground);
+  font-family: var(--font-poppins), system-ui, sans-serif;
+  letter-spacing: -0.01em;
+  font-weight: 500;
+}
+
+/* User Directive 1: Maximum font-weight 500 across all typography */
+h1, h2, h3, h4, h5, h6, p, span, label, button, input, select, textarea, div, a {
+  font-weight: 500 !important;
+}
+
+.font-bold, .font-semibold, .font-extrabold, .font-black {
+  font-weight: 500 !important;
+}
+
+/* User Directive 2: Maximum font-size text-xl (20px / 1.25rem) across all typography */
+h1 {
+  font-size: 1.25rem !important;
+  line-height: 1.75rem !important;
+}
+
+.text-2xl, .text-3xl, .text-4xl, .text-5xl, .text-6xl, .text-7xl {
+  font-size: 1.25rem !important;
+  line-height: 1.75rem !important;
+}
+
+/* User Directive 3: All inputs, selects, textareas, and cards use rounded-sm */
+input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="color"]),
+select,
+textarea {
+  border-radius: var(--radius-sm, 0.25rem) !important;
+}
+
+div:is(.rounded-md, .rounded-lg, .rounded-xl, .rounded-2xl, .rounded-3xl):is([class*="bg-white"], [class*="bg-card"], [class*="bg-zinc-"], [class*="border-"]),
+section:is(.rounded-md, .rounded-lg, .rounded-xl, .rounded-2xl, .rounded-3xl),
+article:is(.rounded-md, .rounded-lg, .rounded-xl, .rounded-2xl, .rounded-3xl),
+form:is(.rounded-md, .rounded-lg, .rounded-xl, .rounded-2xl, .rounded-3xl) {
+  border-radius: var(--radius-sm, 0.25rem) !important;
+}
+
+/* Dashboard UI Style Polish (Graphs, Tables, Buttons — Preserving All Existing Colors) */
+main table {
+  border-collapse: separate;
+  border-spacing: 0;
+  font-variant-numeric: tabular-nums;
+}
+
+main table thead th {
+  letter-spacing: 0.05em;
+  white-space: nowrap;
+}
+
+main table tbody td {
+  vertical-align: middle;
+}
+
+main table tbody tr {
+  transition: background-color 150ms ease;
+}
+
+main button:not(:disabled) {
+  cursor: pointer;
+}
+
+main button:not(:disabled):active {
+  transform: scale(0.98);
+}
+
+/* Recharts Graph Visual Polish (No Color Overrides) */
+.recharts-wrapper {
+  font-family: var(--font-poppins), system-ui, sans-serif;
+}
+
+.recharts-cartesian-axis-tick-value {
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+}
+
+.recharts-cartesian-grid line {
+  stroke-opacity: 0.35;
+}
+
+.recharts-default-tooltip {
+  border-radius: var(--radius-sm, 0.25rem) !important;
+  padding: 10px 14px !important;
+  box-shadow: 0 12px 28px -6px rgba(0, 0, 0, 0.16) !important;
+  backdrop-filter: blur(8px);
+}
+
+.recharts-bar-rectangle path,
+.recharts-pie-sector path {
+  transition: opacity 180ms ease;
+}
+
+.recharts-bar-rectangle:hover path,
+.recharts-pie-sector:hover path {
+  opacity: 0.88;
+}
+
+/* Custom Scrollbars */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+::-webkit-scrollbar-thumb {
+  background: rgba(161, 161, 170, 0.3);
+  border-radius: 9999px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: var(--primary);
+}
