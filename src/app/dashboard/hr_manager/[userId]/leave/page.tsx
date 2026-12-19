@@ -42,8 +42,8 @@ export default function Page() {
       const usersRaw =
         usersRes.status === 'fulfilled'
           ? usersRes.value.data?.data?.users ||
-            usersRes.value.data?.data?.items ||
-            (Array.isArray(usersRes.value.data?.data) ? usersRes.value.data.data : [])
+          usersRes.value.data?.data?.items ||
+          (Array.isArray(usersRes.value.data?.data) ? usersRes.value.data.data : [])
           : [];
       setUsers(usersRaw);
 
@@ -55,8 +55,8 @@ export default function Page() {
       const leavesRaw =
         leavesRes.status === 'fulfilled'
           ? leavesRes.value.data?.data?.leaves ||
-            leavesRes.value.data?.data?.items ||
-            (Array.isArray(leavesRes.value.data?.data) ? leavesRes.value.data.data : [])
+          leavesRes.value.data?.data?.items ||
+          (Array.isArray(leavesRes.value.data?.data) ? leavesRes.value.data.data : [])
           : [];
 
       const mappedLeaves: LeaveRequestItem[] = leavesRaw.map((l: any, idx: number) => {
@@ -106,7 +106,7 @@ export default function Page() {
       const holidaysRaw =
         holidaysRes.status === 'fulfilled'
           ? holidaysRes.value.data?.data?.holidays ||
-            (Array.isArray(holidaysRes.value.data?.data) ? holidaysRes.value.data.data : [])
+          (Array.isArray(holidaysRes.value.data?.data) ? holidaysRes.value.data.data : [])
           : [];
       setHolidays(holidaysRaw);
     } catch (err) {
@@ -263,14 +263,16 @@ export default function Page() {
       <div className="bg-white dark:bg-zinc-900 rounded-2xl border border-zinc-200/80 dark:border-zinc-800 p-6 shadow-sm">
         <EmployeesCurrentlyOnLeave
           employeesOnLeave={summaryCounts.onLeaveTodayList.map((l) => ({
-            id: l.id,
-            name: l.employee,
-            department: l.department || 'General',
-            leaveType: l.leaveType,
-            returnDate: l.to,
-            ...l,
+            id: String(l.id),
+            name: String(l.employee || 'Employee'),
+            department: String(l.department || 'General'),
+            leaveType: String(l.leaveType || 'Leave'),
+            returnDate: String(l.to || '—'),
           }))}
-          onEmployeeClick={handleLeaveRequestClick}
+          onEmployeeClick={(emp) => {
+            const matched = summaryCounts.onLeaveTodayList.find((l) => String(l.id) === String(emp.id));
+            if (matched) handleLeaveRequestClick(matched);
+          }}
         />
       </div>
 

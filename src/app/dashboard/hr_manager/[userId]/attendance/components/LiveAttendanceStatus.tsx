@@ -6,6 +6,7 @@ import { Card, CardContent } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
 import { Input } from '@/components/ui/input';
 import { Button } from '@/components/ui/button';
+import LocationMapPreview from '@/components/attendance/LocationMapPreview';
 
 export type LiveStatus = 'Present' | 'Late' | 'On Break' | 'Absent' | 'Offline' | 'Leave';
 
@@ -452,7 +453,7 @@ export default function LiveAttendanceStatus({
       {/* Inspect Log Modal */}
       {selectedRecord && (
         <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm flex items-center justify-center p-4 animate-in fade-in">
-          <div className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-sm max-w-lg w-full p-6 space-y-4 shadow-2xl relative font-sans max-h-[90vh] overflow-y-auto">
+          <div className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-sm max-w-3xl w-full p-6 space-y-4 shadow-2xl relative font-sans max-h-[90vh] overflow-y-auto">
             <div className="flex items-center justify-between border-b border-zinc-100 dark:border-zinc-800 pb-3">
               <h3 className="text-base font-extrabold text-zinc-900 dark:text-zinc-50">
                 Attendance Audit Log: {selectedRecord.name}
@@ -554,6 +555,33 @@ export default function LiveAttendanceStatus({
                   {selectedRecord.workingHours}
                 </span>
               </div>
+            </div>
+
+            {/* Embedded Check-In & Check-Out Maps with Lat, Lng & Text Address */}
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+              <LocationMapPreview
+                title={`Check-In Map (${selectedRecord.punchIn})`}
+                latitude={selectedRecord.punchInLocation?.latitude ?? null}
+                longitude={selectedRecord.punchInLocation?.longitude ?? null}
+                address={resolveLocationLabel(
+                  selectedRecord.punchInLocationLabel,
+                  selectedRecord.punchInLocation
+                )}
+                height={170}
+                compact
+              />
+              <LocationMapPreview
+                title={`Check-Out Map (${selectedRecord.punchOut})`}
+                latitude={selectedRecord.punchOutLocation?.latitude ?? null}
+                longitude={selectedRecord.punchOutLocation?.longitude ?? null}
+                address={resolveLocationLabel(
+                  selectedRecord.punchOutLocationLabel,
+                  selectedRecord.punchOutLocation
+                )}
+                error={selectedRecord.punchOut === '—' ? 'Not checked out yet.' : null}
+                height={170}
+                compact
+              />
             </div>
 
             {/* Multi-Site Sessions Breakdown (1-5 sessions/day + Cross-Site Movement) */}

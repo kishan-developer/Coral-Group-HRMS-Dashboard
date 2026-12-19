@@ -22,6 +22,7 @@ import { Card, CardContent } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import axiosInstance from '@/lib/axiosInstance';
+import LocationMapPreview from '@/components/attendance/LocationMapPreview';
 
 interface GeoPoint {
   latitude?: number;
@@ -117,7 +118,12 @@ const getMapsUrl = (loc?: GeoPoint) => {
   return null;
 };
 
-const getBrowserCoords = (): Promise<{ latitude: number; longitude: number; gpsCaptured: boolean }> =>
+const getBrowserCoords = (): Promise<{
+  latitude: number;
+  longitude: number;
+  gpsCaptured: boolean;
+  error?: string;
+}> =>
   new Promise((resolve) => {
     if (typeof navigator !== 'undefined' && navigator.geolocation) {
       navigator.geolocation.getCurrentPosition(
@@ -128,15 +134,39 @@ const getBrowserCoords = (): Promise<{ latitude: number; longitude: number; gpsC
             gpsCaptured: true,
           });
         },
-        () => {
-          resolve({ latitude: 0, longitude: 0, gpsCaptured: false });
+        (err) => {
+          resolve({
+            latitude: 0,
+            longitude: 0,
+            gpsCaptured: false,
+            error:
+              err.code === 1
+                ? 'Location permission denied. Please allow GPS access in your browser.'
+                : 'Unable to fetch GPS location. Check device location settings.',
+          });
         },
-        { enableHighAccuracy: true, timeout: 6000 }
+        { enableHighAccuracy: true, timeout: 8000 }
       );
     } else {
-      resolve({ latitude: 0, longitude: 0, gpsCaptured: false });
+      resolve({
+        latitude: 0,
+        longitude: 0,
+        gpsCaptured: false,
+        error: 'Geolocation is not supported by this browser.',
+      });
     }
   });
+
+const formatCoordsText = (loc?: GeoPoint) => {
+  if (
+    loc?.latitude != null &&
+    loc?.longitude != null &&
+    (loc.latitude !== 0 || loc.longitude !== 0)
+  ) {
+    return `${Number(loc.latitude).toFixed(6)}, ${Number(loc.longitude).toFixed(6)}`;
+  }
+  return null;
+};
 
 export default function EmployeeAttendancePage() {
   const params = useParams();
@@ -154,6 +184,28 @@ export default function EmployeeAttendancePage() {
   const [statusFilter, setStatusFilter] = useState<string>('all');
   const [expandedRowId, setExpandedRowId] = useState<string | null>(null);
   const [toast, setToast] = useState<{ message: string; type: 'success' | 'error' } | null>(null);
+
+  // Live GPS Map + Reverse-Geocoded Address state
+  const [liveGps, setLiveGps] = useState<{
+    latitude: number | null;
+    longitude: number | null;
+    address: string;
+    captured: boolean;
+  }>({
+    latitude: null,
+    longitude: null,
+    address: '',
+    captured: false,
+  });
+  const [gpsLoading, setGpsLoading] = useState(false);
+  const [gpsError, setGpsError] = useState<string | null>(null);
+
+  // Map Preview Modal for Check-In / Check-Out History & Sessions
+  const [mapModalData, setMapModalData] = useState<{
+    title: string;
+    checkIn?: { time?: string; siteName?: string; location?: GeoPoint };
+    checkOut?: { time?: string; siteName?: string; location?: GeoPoint };
+  } | null>(null);
 
   // Manage Locations Modal state
   const [manageLocationsOpen, setManageLocationsOpen] = useState(false);
@@ -174,13 +226,56 @@ export default function EmployeeAttendancePage() {
     setTimeout(() => setToast(null), 4000);
   };
 
-  const fetchAll = useCallback(async () => {
-    setLoading(true);
+  const reverseGeocodeAddress = useCallback(async (lat: number, lng: number): Promise<string> => {
     try {
+      const res = await axiosInstance.get('/mobile/reverse-geocode', {
+        params: { lat, lng },
+      });
+      if (res.data?.success && res.data?.data?.address) {
+        return res.data.data.address;
+      }
+    } catch {
+      // Fallback to coordinates text if geocoder is unavailable
+    }
+    return `Lat ${lat.toFixed(6)}, Lng ${lng.toFixed(6)}`;
+  }, []);
+
+  const fetchLiveGps = useCallback(async () => {
+    setGpsLoading(true);
+    setGpsError(null);
+    const gps = await getBrowserCoords();
+    if (gps.gpsCaptured) {
+      setLiveGps((prev) => ({
+        ...prev,
+        latitude: gps.latitude,
+        longitude: gps.longitude,
+        captured: true,
+      }));
+      const addr = await reverseGeocodeAddress(gps.latitude, gps.longitude);
+      setLiveGps({
+        latitude: gps.latitude,
+        longitude: gps.longitude,
+        address: addr,
+        captured: true,
+      });
+    } else {
+      setGpsError(gps.error || 'Unable to capture live GPS location.');
+    }
+    setGpsLoading(false);
+  }, [reverseGeocodeAddress]);
+
+  useEffect(() => {
+    fetchLiveGps();
+  }, [fetchLiveGps]);
+
+  const fetchAll = useCallback(async (silent = false) => {
+    if (!silent) setLoading(true);
+    try {
+      const ts = Date.now();
       const [todayRes, recordsRes, locRes] = await Promise.allSettled([
-        axiosInstance.get(`/mobile/attendance/today-status/${userId}`),
-        axiosInstance.get(`/mobile/attendance/records/${userId}`),
-        axiosInstance.get('/mobile/allowed-locations'),
+        axiosInstance.get(`/mobile/attendance/today-status/${userId}`, { params: { _t: ts } }),
+        axiosInstance.get(`/mobile/attendance/records/${userId}`, { params: { _t: ts } }),
+        axiosInstance.get('/mobile/allowed-locations', { params: { _t: ts } }),
       ]);
 
       if (todayRes.status === 'fulfilled' && todayRes.value.data?.success) {
@@ -202,12 +297,28 @@ export default function EmployeeAttendancePage() {
     } catch (error) {
       console.error('Error fetching live attendance:', error);
     } finally {
-      setLoading(false);
+      if (!silent) setLoading(false);
     }
   }, [userId]);
 
   useEffect(() => {
-    fetchAll();
+    fetchAll(false);
+    const id = setInterval(() => {
+      if (typeof document === 'undefined' || document.visibilityState === 'visible') {
+        fetchAll(true);
+      }
+    }, 5000);
+    const onFocus = () => fetchAll(true);
+    const onVis = () => {
+      if (document.visibilityState === 'visible') fetchAll(true);
+    };
+    window.addEventListener('focus', onFocus);
+    document.addEventListener('visibilitychange', onVis);
+    return () => {
+      clearInterval(id);
+      window.removeEventListener('focus', onFocus);
+      document.removeEventListener('visibilitychange', onVis);
+    };
   }, [fetchAll]);
 
   const todaySessions = todayRecord?.sessions || [];
@@ -240,17 +351,41 @@ export default function EmployeeAttendancePage() {
 
   const buildPunchPayload = async (switchSite = false) => {
     const gps = await getBrowserCoords();
-    const lat = gps.gpsCaptured ? gps.latitude : selectedSiteObj?.latitude || 0;
-    const lng = gps.gpsCaptured ? gps.longitude : selectedSiteObj?.longitude || 0;
+    const hasFreshGps = gps.gpsCaptured;
+    const lat = hasFreshGps
+      ? gps.latitude
+      : liveGps.captured && liveGps.latitude !== null
+      ? liveGps.latitude
+      : selectedSiteObj?.latitude || 0;
+    const lng = hasFreshGps
+      ? gps.longitude
+      : liveGps.captured && liveGps.longitude !== null
+      ? liveGps.longitude
+      : selectedSiteObj?.longitude || 0;
+
+    let resolvedAddress = '';
+    if (hasFreshGps) {
+      resolvedAddress = await reverseGeocodeAddress(gps.latitude, gps.longitude);
+      setLiveGps({
+        latitude: gps.latitude,
+        longitude: gps.longitude,
+        address: resolvedAddress,
+        captured: true,
+      });
+    } else if (liveGps.captured && liveGps.address) {
+      resolvedAddress = liveGps.address;
+    }
+
     const address =
-      selectedSiteId === 'custom'
+      resolvedAddress ||
+      (selectedSiteId === 'custom'
         ? customSiteName.trim() ||
-          (gps.gpsCaptured
-            ? `GPS (${lat.toFixed(4)}, ${lng.toFixed(4)})`
+          (lat !== 0 || lng !== 0
+            ? `Lat ${lat.toFixed(6)}, Lng ${lng.toFixed(6)}`
             : 'Custom Field Location')
         : selectedSiteObj
         ? `${selectedSiteObj.name} — ${selectedSiteObj.address}`
-        : `GPS (${lat.toFixed(4)}, ${lng.toFixed(4)})`;
+        : `Lat ${lat.toFixed(6)}, Lng ${lng.toFixed(6)}`);
 
     return {
       latitude: lat,
@@ -324,17 +459,19 @@ export default function EmployeeAttendancePage() {
   const handleCaptureCurrentGpsForForm = async () => {
     setCapturingGps(true);
     const gps = await getBrowserCoords();
-    setCapturingGps(false);
     if (gps.gpsCaptured) {
+      const addr = await reverseGeocodeAddress(gps.latitude, gps.longitude);
       setLocForm((prev) => ({
         ...prev,
         latitude: gps.latitude.toFixed(6),
         longitude: gps.longitude.toFixed(6),
+        address: prev.address.trim() ? prev.address : addr,
       }));
-      showToast('Current GPS coordinates captured!', 'success');
+      showToast('Current GPS coordinates & address captured!', 'success');
     } else {
       showToast('Could not access browser GPS. You can enter coordinates manually.', 'error');
     }
+    setCapturingGps(false);
   };
 
   const handleAddLocation = async (e: React.FormEvent) => {
@@ -454,7 +591,7 @@ export default function EmployeeAttendancePage() {
             <Settings2 className="h-3.5 w-3.5 mr-1" />
             Manage Locations ({locations.length})
           </Button>
-          <Button onClick={fetchAll} variant="outline" size="sm" className="text-xs">
+          <Button onClick={() => fetchAll(false)} variant="outline" size="sm" className="text-xs">
             <RefreshCw className="h-3.5 w-3.5 mr-1" />
             Refresh
           </Button>
@@ -617,6 +754,33 @@ export default function EmployeeAttendancePage() {
             </div>
           </div>
 
+          {/* Live GPS Map + Lat/Lng + Text Address Preview */}
+          <LocationMapPreview
+            title={
+              liveGps.captured
+                ? isCheckedIn
+                  ? 'Live Check-Out Location (GPS)'
+                  : 'Live Check-In Location (GPS)'
+                : selectedSiteObj
+                ? `Selected Site: ${selectedSiteObj.name}`
+                : 'Live Check-In / Check-Out Map'
+            }
+            badgeText={liveGps.captured ? 'Live GPS' : selectedSiteObj ? 'Saved Site' : undefined}
+            latitude={liveGps.captured ? liveGps.latitude : selectedSiteObj?.latitude ?? null}
+            longitude={liveGps.captured ? liveGps.longitude : selectedSiteObj?.longitude ?? null}
+            address={
+              liveGps.captured
+                ? liveGps.address
+                : selectedSiteObj
+                ? `${selectedSiteObj.name} — ${selectedSiteObj.address}`
+                : null
+            }
+            loading={gpsLoading}
+            error={gpsError}
+            height={210}
+            onRefresh={fetchLiveGps}
+          />
+
           {/* Cross-site indicator banner */}
           {isCrossSitePending && activeSession && (
             <div className="flex flex-wrap items-center justify-between gap-2 px-4 py-2.5 rounded-sm bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-800 text-xs text-amber-800 dark:text-amber-200">
@@ -740,52 +904,97 @@ export default function EmployeeAttendancePage() {
                       </div>
                     </div>
 
-                    <div className="space-y-1.5 pt-1 border-t border-zinc-200/70 dark:border-zinc-800">
-                      <div className="flex items-start justify-between gap-2">
-                        <span className="text-emerald-600 dark:text-emerald-400 shrink-0 font-mono">
-                          IN {s.checkInTime}
-                        </span>
-                        <div className="text-right min-w-0">
-                          <p className="text-zinc-800 dark:text-zinc-200 truncate">
-                            {s.checkInSiteName || s.checkInLocation?.address || 'Site'}
+                    <div className="space-y-2 pt-1.5 border-t border-zinc-200/70 dark:border-zinc-800">
+                      <div className="space-y-0.5">
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="text-emerald-600 dark:text-emerald-400 shrink-0 font-mono">
+                            IN {s.checkInTime}
+                          </span>
+                          <span className="text-zinc-800 dark:text-zinc-200 truncate font-medium">
+                            {s.checkInSiteName || 'Check-In Site'}
+                          </span>
+                        </div>
+                        {s.checkInLocation?.address && (
+                          <p className="text-[11px] text-zinc-600 dark:text-zinc-400 leading-snug break-words">
+                            {s.checkInLocation.address}
                           </p>
+                        )}
+                        <div className="flex items-center justify-between gap-2 text-[10px] text-zinc-500 font-mono">
+                          <span>{formatCoordsText(s.checkInLocation) || 'No GPS coords'}</span>
                           {inMap && (
                             <a
                               href={inMap}
                               target="_blank"
                               rel="noreferrer"
-                              className="inline-flex items-center gap-0.5 text-[10px] text-[#94cb3d] hover:underline"
+                              className="inline-flex items-center gap-0.5 text-[#94cb3d] hover:underline font-sans"
                             >
-                              <span>Map</span>
+                              <span>Google Maps</span>
                               <ExternalLink className="h-2.5 w-2.5" />
                             </a>
                           )}
                         </div>
                       </div>
 
-                      <div className="flex items-start justify-between gap-2">
-                        <span className="text-zinc-500 shrink-0 font-mono">
-                          OUT {s.checkOutTime || 'In Progress'}
-                        </span>
-                        <div className="text-right min-w-0">
-                          <p className="text-zinc-700 dark:text-zinc-300 truncate">
-                            {s.checkOutTime
-                              ? s.checkOutSiteName || s.checkOutLocation?.address || 'Site'
-                              : '—'}
-                          </p>
-                          {outMap && (
-                            <a
-                              href={outMap}
-                              target="_blank"
-                              rel="noreferrer"
-                              className="inline-flex items-center gap-0.5 text-[10px] text-[#94cb3d] hover:underline"
-                            >
-                              <span>Map</span>
-                              <ExternalLink className="h-2.5 w-2.5" />
-                            </a>
-                          )}
+                      <div className="space-y-0.5 pt-1.5 border-t border-zinc-200/50 dark:border-zinc-800/70">
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="text-zinc-500 shrink-0 font-mono">
+                            OUT {s.checkOutTime || 'In Progress'}
+                          </span>
+                          <span className="text-zinc-700 dark:text-zinc-300 truncate font-medium">
+                            {s.checkOutTime ? s.checkOutSiteName || 'Check-Out Site' : '—'}
+                          </span>
                         </div>
+                        {s.checkOutTime && s.checkOutLocation?.address && (
+                          <p className="text-[11px] text-zinc-600 dark:text-zinc-400 leading-snug break-words">
+                            {s.checkOutLocation.address}
+                          </p>
+                        )}
+                        {s.checkOutTime && (
+                          <div className="flex items-center justify-between gap-2 text-[10px] text-zinc-500 font-mono">
+                            <span>{formatCoordsText(s.checkOutLocation) || 'No GPS coords'}</span>
+                            {outMap && (
+                              <a
+                                href={outMap}
+                                target="_blank"
+                                rel="noreferrer"
+                                className="inline-flex items-center gap-0.5 text-[#94cb3d] hover:underline font-sans"
+                              >
+                                <span>Google Maps</span>
+                                <ExternalLink className="h-2.5 w-2.5" />
+                              </a>
+                            )}
+                          </div>
+                        )}
                       </div>
+
+                      {(inMap || outMap) && (
+                        <div className="pt-1.5 border-t border-zinc-200/50 dark:border-zinc-800/70 flex justify-end">
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setMapModalData({
+                                title: `Today — Session #${s.sessionNumber}`,
+                                checkIn: {
+                                  time: s.checkInTime,
+                                  siteName: s.checkInSiteName,
+                                  location: s.checkInLocation,
+                                },
+                                checkOut: s.checkOutTime
+                                  ? {
+                                      time: s.checkOutTime,
+                                      siteName: s.checkOutSiteName,
+                                      location: s.checkOutLocation,
+                                    }
+                                  : undefined,
+                              })
+                            }
+                            className="inline-flex items-center gap-1 text-[11px] font-medium text-[#94cb3d] hover:underline cursor-pointer"
+                          >
+                            <MapPin className="h-3 w-3" />
+                            <span>View Check-In / Out Map</span>
+                          </button>
+                        </div>
+                      )}
 
                       {s.notes && (
                         <p className="text-[11px] text-zinc-500 pt-1 border-t border-zinc-200/50 dark:border-zinc-800/70">
@@ -865,6 +1074,7 @@ export default function EmployeeAttendancePage() {
                     <th className="px-4 py-3.5 text-xs text-zinc-500 uppercase">Sites</th>
                     <th className="px-4 py-3.5 text-xs text-zinc-500 uppercase">Total Hours</th>
                     <th className="px-4 py-3.5 text-xs text-zinc-500 uppercase">Status</th>
+                    <th className="px-4 py-3.5 text-xs text-zinc-500 uppercase text-right">Map</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-zinc-200 dark:divide-zinc-800">
@@ -889,24 +1099,38 @@ export default function EmployeeAttendancePage() {
                           <td className="px-4 py-3.5 text-xs text-emerald-600 dark:text-emerald-400 font-mono whitespace-nowrap">
                             {formatTime(a.punchInTime)}
                           </td>
-                          <td className="px-4 py-3.5 text-xs text-zinc-600 dark:text-zinc-400 max-w-[180px]">
-                            <span className="flex items-center gap-1 truncate">
-                              <MapPin className="h-3 w-3 text-emerald-500 shrink-0" />
-                              <span className="truncate">
-                                {a.punchInLocation?.address || '—'}
+                          <td className="px-4 py-3.5 text-xs text-zinc-600 dark:text-zinc-400 max-w-[220px]">
+                            <div className="space-y-0.5">
+                              <span className="flex items-center gap-1 truncate" title={a.punchInLocation?.address || ''}>
+                                <MapPin className="h-3 w-3 text-emerald-500 shrink-0" />
+                                <span className="truncate">
+                                  {a.punchInLocation?.address || '—'}
+                                </span>
                               </span>
-                            </span>
+                              {formatCoordsText(a.punchInLocation) && (
+                                <p className="text-[10px] font-mono text-zinc-400 pl-4">
+                                  {formatCoordsText(a.punchInLocation)}
+                                </p>
+                              )}
+                            </div>
                           </td>
                           <td className="px-4 py-3.5 text-xs text-zinc-700 dark:text-zinc-300 font-mono whitespace-nowrap">
                             {a.punchOutTime ? formatTime(a.punchOutTime) : 'Active'}
                           </td>
-                          <td className="px-4 py-3.5 text-xs text-zinc-600 dark:text-zinc-400 max-w-[180px]">
-                            <span className="flex items-center gap-1 truncate">
-                              <MapPin className="h-3 w-3 text-purple-500 shrink-0" />
-                              <span className="truncate">
-                                {a.punchOutLocation?.address || '—'}
+                          <td className="px-4 py-3.5 text-xs text-zinc-600 dark:text-zinc-400 max-w-[220px]">
+                            <div className="space-y-0.5">
+                              <span className="flex items-center gap-1 truncate" title={a.punchOutLocation?.address || ''}>
+                                <MapPin className="h-3 w-3 text-purple-500 shrink-0" />
+                                <span className="truncate">
+                                  {a.punchOutLocation?.address || '—'}
+                                </span>
                               </span>
-                            </span>
+                              {formatCoordsText(a.punchOutLocation) && (
+                                <p className="text-[10px] font-mono text-zinc-400 pl-4">
+                                  {formatCoordsText(a.punchOutLocation)}
+                                </p>
+                              )}
+                            </div>
                           </td>
                           <td className="px-4 py-3.5 text-xs whitespace-nowrap">
                             <div className="flex items-center gap-1.5">
@@ -937,10 +1161,41 @@ export default function EmployeeAttendancePage() {
                               {a.status}
                             </Badge>
                           </td>
+                          <td className="px-4 py-3.5 text-right whitespace-nowrap">
+                            {getMapsUrl(a.punchInLocation) || getMapsUrl(a.punchOutLocation) ? (
+                              <button
+                                type="button"
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  setMapModalData({
+                                    title: `Attendance Map — ${
+                                      a.date ? new Date(a.date).toLocaleDateString('en-IN') : ''
+                                    }`,
+                                    checkIn: {
+                                      time: formatTime(a.punchInTime),
+                                      location: a.punchInLocation,
+                                    },
+                                    checkOut: a.punchOutTime
+                                      ? {
+                                          time: formatTime(a.punchOutTime),
+                                          location: a.punchOutLocation,
+                                        }
+                                      : undefined,
+                                  });
+                                }}
+                                className="inline-flex items-center gap-1 px-2 py-1 rounded-sm text-[11px] text-[#94cb3d] border border-[#94cb3d]/40 hover:bg-[#94cb3d]/10 cursor-pointer"
+                              >
+                                <MapPin className="h-3 w-3" />
+                                <span>Map</span>
+                              </button>
+                            ) : (
+                              <span className="text-xs text-zinc-400">—</span>
+                            )}
+                          </td>
                         </tr>
                         {isExpanded && rowSessions.length > 0 && (
                           <tr className="bg-zinc-50/70 dark:bg-zinc-950/60">
-                            <td colSpan={8} className="px-6 py-4">
+                            <td colSpan={9} className="px-6 py-4">
                               <div className="space-y-2">
                                 <p className="text-[11px] uppercase text-zinc-500">
                                   Site Sessions Breakdown ({rowSessions.length})
@@ -981,6 +1236,50 @@ export default function EmployeeAttendancePage() {
           )}
         </CardContent>
       </Card>
+
+      {/* Check-In / Check-Out Map Detail Modal */}
+      {mapModalData && (
+        <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4">
+          <div className="w-full max-w-3xl max-h-[90vh] overflow-y-auto rounded-sm bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 shadow-2xl">
+            <div className="sticky top-0 z-10 flex items-center justify-between px-6 py-4 border-b border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900">
+              <div>
+                <h2 className="text-base text-zinc-900 dark:text-zinc-50">{mapModalData.title}</h2>
+                <p className="text-[11px] text-zinc-500">
+                  Recorded Check-In &amp; Check-Out map coordinates and text addresses
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setMapModalData(null)}
+                className="text-zinc-400 hover:text-zinc-700 dark:hover:text-zinc-200 cursor-pointer"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+            <div className="p-6 grid grid-cols-1 md:grid-cols-2 gap-4">
+              <LocationMapPreview
+                title={`Check-In${mapModalData.checkIn?.time ? ` (${mapModalData.checkIn.time})` : ''}`}
+                badgeText={mapModalData.checkIn?.siteName}
+                latitude={mapModalData.checkIn?.location?.latitude ?? null}
+                longitude={mapModalData.checkIn?.location?.longitude ?? null}
+                address={mapModalData.checkIn?.location?.address ?? null}
+                height={200}
+                compact
+              />
+              <LocationMapPreview
+                title={`Check-Out${mapModalData.checkOut?.time ? ` (${mapModalData.checkOut.time})` : ''}`}
+                badgeText={mapModalData.checkOut?.siteName}
+                latitude={mapModalData.checkOut?.location?.latitude ?? null}
+                longitude={mapModalData.checkOut?.location?.longitude ?? null}
+                address={mapModalData.checkOut?.location?.address ?? null}
+                error={!mapModalData.checkOut ? 'Not checked out yet.' : null}
+                height={200}
+                compact
+              />
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* Manage Work Locations Modal */}
       {manageLocationsOpen && (

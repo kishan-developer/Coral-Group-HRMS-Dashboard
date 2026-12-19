@@ -34,17 +34,34 @@ export default function EmployeeDashboard() {
   });
 
   useEffect(() => {
-    fetchDashboardData();
+    fetchDashboardData(false);
+    const id = setInterval(() => {
+      if (typeof document === 'undefined' || document.visibilityState === 'visible') {
+        fetchDashboardData(true);
+      }
+    }, 10000);
+    const onFocus = () => fetchDashboardData(true);
+    const onVis = () => {
+      if (document.visibilityState === 'visible') fetchDashboardData(true);
+    };
+    window.addEventListener('focus', onFocus);
+    document.addEventListener('visibilitychange', onVis);
+    return () => {
+      clearInterval(id);
+      window.removeEventListener('focus', onFocus);
+      document.removeEventListener('visibilitychange', onVis);
+    };
   }, [userId]);
 
-  const fetchDashboardData = async () => {
-    setLoading(true);
+  const fetchDashboardData = async (silent = false) => {
+    if (!silent) setLoading(true);
     try {
+      const ts = Date.now();
       const [userRes, todayRes, recordsRes, leaveRes] = await Promise.allSettled([
-        axiosInstance.get(`/users/${userId}`),
-        axiosInstance.get(`/mobile/attendance/today-status/${userId}`),
-        axiosInstance.get(`/mobile/attendance/records/${userId}`),
-        axiosInstance.get(`/mobile/leave/balance/${userId}`),
+        axiosInstance.get(`/users/${userId}`, { params: { _t: ts } }),
+        axiosInstance.get(`/mobile/attendance/today-status/${userId}`, { params: { _t: ts } }),
+        axiosInstance.get(`/mobile/attendance/records/${userId}`, { params: { _t: ts } }),
+        axiosInstance.get(`/mobile/leave/balance/${userId}`, { params: { _t: ts } }),
       ]);
 
       if (userRes.status === 'fulfilled' && userRes.value.data?.success) {
@@ -82,7 +99,7 @@ export default function EmployeeDashboard() {
       setAttendanceCount(0);
       setLeaveBalance({ CL: 0, SL: 0, PL: 0, total: 0 });
     } finally {
-      setLoading(false);
+      if (!silent) setLoading(false);
     }
   };
 

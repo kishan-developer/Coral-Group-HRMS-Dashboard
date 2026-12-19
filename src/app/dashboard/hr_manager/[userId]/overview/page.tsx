@@ -49,11 +49,11 @@ export default function AdminDashboard() {
   const [attendanceDistribution, setAttendanceDistribution] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
 
-  const fetchDashboardOverview = async (period: string, vertical: string) => {
-    setLoading(true);
+  const fetchDashboardOverview = async (period: string, vertical: string, silent = false) => {
+    if (!silent) setLoading(true);
     try {
       const response = await axiosInstance.get('/users/hr-dashboard-overview', {
-        params: { period, vertical },
+        params: { period, vertical, _t: Date.now() },
       });
       const d = response.data?.data;
       if (d) {
@@ -79,17 +79,37 @@ export default function AdminDashboard() {
       }
     } catch (err) {
       console.warn('Error loading live dashboard overview:', err);
-      setMetrics(EMPTY_METRICS);
-      setDepartmentInsights([]);
-      setRecentCheckins([]);
-      setAttendanceDistribution([]);
+      if (!silent) {
+        setMetrics(EMPTY_METRICS);
+        setDepartmentInsights([]);
+        setRecentCheckins([]);
+        setAttendanceDistribution([]);
+      }
     } finally {
-      setLoading(false);
+      if (!silent) setLoading(false);
     }
   };
 
   useEffect(() => {
-    fetchDashboardOverview(selectedPeriod, selectedVertical);
+    fetchDashboardOverview(selectedPeriod, selectedVertical, false);
+    const id = setInterval(() => {
+      if (typeof document === 'undefined' || document.visibilityState === 'visible') {
+        fetchDashboardOverview(selectedPeriod, selectedVertical, true);
+      }
+    }, 10000);
+    const onFocus = () => fetchDashboardOverview(selectedPeriod, selectedVertical, true);
+    const onVis = () => {
+      if (document.visibilityState === 'visible') {
+        fetchDashboardOverview(selectedPeriod, selectedVertical, true);
+      }
+    };
+    window.addEventListener('focus', onFocus);
+    document.addEventListener('visibilitychange', onVis);
+    return () => {
+      clearInterval(id);
+      window.removeEventListener('focus', onFocus);
+      document.removeEventListener('visibilitychange', onVis);
+    };
   }, [selectedPeriod, selectedVertical]);
 
   const handleFilterChange = (newPeriod: string, newVertical: string) => {

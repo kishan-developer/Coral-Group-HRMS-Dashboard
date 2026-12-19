@@ -23,6 +23,8 @@ import {
   clearError,
   clearMessage,
 } from '@/store/slices/authSlice';
+import { validatePassword } from '@/lib/passwordRules';
+import PasswordRulesChecklist from '@/components/common/PasswordRulesChecklist';
 
 function ResetPasswordContent() {
   const router = useRouter();
@@ -94,8 +96,9 @@ function ResetPasswordContent() {
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (formData.newPassword !== formData.confirmPassword) {
-      setToast({ message: 'Passwords do not match. Please re-enter.', type: 'error' });
+    const pwCheck = validatePassword(formData.newPassword, formData.confirmPassword);
+    if (!pwCheck.isValid) {
+      setToast({ message: pwCheck.errors[0], type: 'error' });
       return;
     }
 
@@ -372,6 +375,12 @@ function ResetPasswordContent() {
                     />
                   </div>
                 </div>
+
+                <PasswordRulesChecklist
+                  password={formData.newPassword}
+                  confirmPassword={formData.confirmPassword}
+                  compact
+                />
 
                 <button
                   type="submit"

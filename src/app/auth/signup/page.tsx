@@ -12,6 +12,8 @@ import {
   clearError,
   setRegistrationStep,
 } from '@/store/slices/authSlice';
+import { validatePassword } from '@/lib/passwordRules';
+import PasswordRulesChecklist from '@/components/common/PasswordRulesChecklist';
 
 export default function SignupPage() {
   const router = useRouter();
@@ -33,6 +35,7 @@ export default function SignupPage() {
     otp: '',
   });
   const [showPassword, setShowPassword] = useState(false);
+  const [localError, setLocalError] = useState<string | null>(null);
   const [cooldown, setCooldown] = useState(0);
   const [resending, setResending] = useState(false);
 
@@ -71,6 +74,12 @@ export default function SignupPage() {
 
   const handleStep1 = (e: React.FormEvent) => {
     e.preventDefault();
+    setLocalError(null);
+    const pwCheck = validatePassword(formData.password, formData.confirmPassword);
+    if (!pwCheck.isValid) {
+      setLocalError(pwCheck.errors[0]);
+      return;
+    }
     console.log('[SIGNUP PAGE] Step 1 submitted for email:', formData.email);
     dispatch(
       registerUser({
@@ -193,9 +202,15 @@ export default function SignupPage() {
                   </div>
                 </div>
 
-                {error && (
+                <PasswordRulesChecklist
+                  password={formData.password}
+                  confirmPassword={formData.confirmPassword}
+                  compact
+                />
+
+                {(localError || error) && (
                   <div className="bg-red-50 dark:bg-red-900/20 text-red-600 dark:text-red-400 px-4 py-2 rounded-lg text-xs font-medium">
-                    {error}
+                    {localError || error}
                   </div>
                 )}
 
@@ -252,9 +267,15 @@ export default function SignupPage() {
                   />
                 </div>
 
-                {error && (
+                <PasswordRulesChecklist
+                  password={formData.password}
+                  confirmPassword={formData.confirmPassword}
+                  compact
+                />
+
+                {(localError || error) && (
                   <div className="bg-red-50 dark:bg-red-900/20 text-red-600 dark:text-red-400 px-4 py-2 rounded-lg text-xs font-medium">
-                    {error}
+                    {localError || error}
                   </div>
                 )}
 

@@ -21,6 +21,8 @@ import {
   Users,
 } from 'lucide-react';
 import axiosInstance from '@/lib/axiosInstance';
+import { validatePassword } from '@/lib/passwordRules';
+import PasswordRulesChecklist from '@/components/common/PasswordRulesChecklist';
 
 interface CreatedAccount {
   id: string;
@@ -98,8 +100,9 @@ export default function AddEmployeePage() {
     e.preventDefault();
     setError('');
 
-    if (formData.password.length < 8) {
-      setError('Password must be at least 8 characters long.');
+    const pwCheck = validatePassword(formData.password);
+    if (!pwCheck.isValid) {
+      setError(pwCheck.errors[0]);
       return;
     }
 
@@ -352,6 +355,9 @@ export default function AddEmployeePage() {
                   >
                     {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
                   </button>
+                </div>
+                <div className="mt-2">
+                  <PasswordRulesChecklist password={formData.password} compact />
                 </div>
               </div>
 

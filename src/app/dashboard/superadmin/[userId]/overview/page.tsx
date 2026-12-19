@@ -22,6 +22,8 @@ interface DashboardStats {
   totalCompanies: number;
   totalEmployees: number;
   activeUsers: number;
+  presentToday: number;
+  activeNow: number;
   pendingApprovals: number;
   supportTickets: number;
   payrollProcessed: number;
@@ -45,6 +47,8 @@ export default function SuperAdminDashboard() {
     totalCompanies: 0,
     totalEmployees: 0,
     activeUsers: 0,
+    presentToday: 0,
+    activeNow: 0,
     pendingApprovals: 0,
     supportTickets: 0,
     payrollProcessed: 0,
@@ -56,8 +60,9 @@ export default function SuperAdminDashboard() {
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
-    const fetchDashboardData = async () => {
+    const fetchDashboardData = async (silent = false) => {
       try {
+        const ts = Date.now();
         const [
           companyStatsRes,
           usersRes,
@@ -65,13 +70,15 @@ export default function SuperAdminDashboard() {
           ticketsRes,
           payrollRes,
           logsRes,
+          attendanceRes,
         ] = await Promise.allSettled([
-          axiosInstance.get('/companies/stats'),
-          axiosInstance.get('/users', { params: { limit: 100 } }),
-          axiosInstance.get('/leaves/approvals'),
-          axiosInstance.get('/support/tickets'),
-          axiosInstance.get('/payroll/summary'),
-          axiosInstance.get('/access-control/logs', { params: { limit: 6 } }),
+          axiosInstance.get('/companies/stats', { params: { _t: ts } }),
+          axiosInstance.get('/users', { params: { limit: 100, _t: ts } }),
+          axiosInstance.get('/leaves/approvals', { params: { _t: ts } }),
+          axiosInstance.get('/support/tickets', { params: { _t: ts } }),
+          axiosInstance.get('/payroll/summary', { params: { _t: ts } }),
+          axiosInstance.get('/access-control/logs', { params: { limit: 6, _t: ts } }),
+          axiosInstance.get('/attendance/live-overview', { params: { _t: ts } }),
         ]);
 
         let totalCompanies = 0;
@@ -123,14 +130,29 @@ export default function SuperAdminDashboard() {
           payrollProcessed = Number(pd.processedPayroll ?? pd.processedCount ?? pd.paidCount ?? 0);
         }
 
-        const anySuccess = [companyStatsRes, usersRes, leaveApprovalsRes, ticketsRes, payrollRes, logsRes].some(
-          (r) => r.status === 'fulfilled'
-        );
+        let presentToday = 0;
+        let activeNow = 0;
+        if (attendanceRes.status === 'fulfilled' && attendanceRes.value.data?.data?.summary) {
+          presentToday = Number(attendanceRes.value.data.data.summary.totalPresent || 0);
+          activeNow = Number(attendanceRes.value.data.data.summary.activeNow || 0);
+        }
+
+        const anySuccess = [
+          companyStatsRes,
+          usersRes,
+          leaveApprovalsRes,
+          ticketsRes,
+          payrollRes,
+          logsRes,
+          attendanceRes,
+        ].some((r) => r.status === 'fulfilled');
 
         setStats({
           totalCompanies,
           totalEmployees,
           activeUsers,
+          presentToday,
+          activeNow,
           pendingApprovals,
           supportTickets,
           payrollProcessed,
@@ -151,28 +173,48 @@ export default function SuperAdminDashboard() {
           setRecentActivities([]);
         }
       } catch {
-        setStats({
-          totalCompanies: 0,
-          totalEmployees: 0,
-          activeUsers: 0,
-          pendingApprovals: 0,
-          supportTickets: 0,
-          payrollProcessed: 0,
-          systemHealth: 'Unavailable',
-          activeCompanies: 0,
-        });
-        setRecentActivities([]);
+        if (!silent) {
+          setStats({
+            totalCompanies: 0,
+            totalEmployees: 0,
+            activeUsers: 0,
+            presentToday: 0,
+            activeNow: 0,
+            pendingApprovals: 0,
+            supportTickets: 0,
+            payrollProcessed: 0,
+            systemHealth: 'Unavailable',
+            activeCompanies: 0,
+          });
+          setRecentActivities([]);
+        }
       } finally {
-        setLoading(false);
+        if (!silent) setLoading(false);
       }
     };
-    fetchDashboardData();
+    fetchDashboardData(false);
+    const id = setInterval(() => {
+      if (typeof document === 'undefined' || document.visibilityState === 'visible') {
+        fetchDashboardData(true);
+      }
+    }, 10000);
+    const onFocus = () => fetchDashboardData(true);
+    const onVis = () => {
+      if (document.visibilityState === 'visible') fetchDashboardData(true);
+    };
+    window.addEventListener('focus', onFocus);
+    document.addEventListener('visibilitychange', onVis);
+    return () => {
+      clearInterval(id);
+      window.removeEventListener('focus', onFocus);
+      document.removeEventListener('visibilitychange', onVis);
+    };
   }, []);
 
   const widgets = [
     { title: 'Total Companies', value: stats.totalCompanies, icon: Building2, trend: `${stats.activeCompanies} active` },
-    { title: 'Total Employees', value: stats.totalEmployees.toLocaleString('en-IN'), icon: Users, trend: 'All organizations' },
-    { title: 'Active Employees', value: stats.activeUsers.toLocaleString('en-IN'), icon: UserCheck, trend: 'Verified accounts' },
+    { title: 'Total Employees', value: stats.totalEmployees.toLocaleString('en-IN'), icon: Users, trend: `${stats.activeUsers} verified` },
+    { title: 'Present Today (Live)', value: stats.presentToday.toLocaleString('en-IN'), icon: UserCheck, trend: `${stats.activeNow} active on-site` },
     { title: 'Pending Approvals', value: stats.pendingApprovals, icon: Clock, trend: 'Needs attention' },
     { title: 'Support Tickets', value: stats.supportTickets, icon: Ticket, trend: 'Open requests' },
     { title: 'Payroll Processed', value: stats.payrollProcessed.toLocaleString('en-IN'), icon: FileText, trend: 'This month' },

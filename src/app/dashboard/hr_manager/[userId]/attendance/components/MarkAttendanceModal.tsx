@@ -17,6 +17,7 @@ interface Props {
   onClose: () => void;
   employees?: EmployeeChoice[];
   defaultDate?: string;
+  defaultUserId?: string;
   onSaved?: () => void;
 }
 
@@ -25,10 +26,21 @@ export default function MarkAttendanceModal({
   onClose,
   employees,
   defaultDate,
+  defaultUserId,
   onSaved,
 }: Props) {
   const [loadedEmployees, setLoadedEmployees] = useState<EmployeeChoice[]>([]);
   const employeeList = employees && employees.length > 0 ? employees : loadedEmployees;
+
+  const [selectedUserId, setSelectedUserId] = useState(defaultUserId || '');
+  const [date, setDate] = useState(defaultDate || new Date().toISOString().slice(0, 10));
+
+  useEffect(() => {
+    if (isOpen) {
+      if (defaultUserId !== undefined) setSelectedUserId(defaultUserId);
+      if (defaultDate) setDate(defaultDate);
+    }
+  }, [isOpen, defaultUserId, defaultDate]);
 
   useEffect(() => {
     if (!isOpen || (employees && employees.length > 0)) return;
@@ -48,8 +60,6 @@ export default function MarkAttendanceModal({
       })
       .catch(() => {});
   }, [isOpen, employees]);
-  const [selectedUserId, setSelectedUserId] = useState('');
-  const [date, setDate] = useState(defaultDate || new Date().toISOString().slice(0, 10));
   const [punchIn, setPunchIn] = useState('09:00');
   const [punchOut, setPunchOut] = useState('18:00');
   const [status, setStatus] = useState<'Present' | 'Late' | 'Half Day' | 'Absent' | 'Leave'>('Present');

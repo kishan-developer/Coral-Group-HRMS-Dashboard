@@ -2,6 +2,8 @@
 
 import { useState } from 'react';
 import { X, Upload, Plus, Trash2 } from 'lucide-react';
+import { validatePassword } from '@/lib/passwordRules';
+import PasswordRulesChecklist from '@/components/common/PasswordRulesChecklist';
 
 interface EmployeeFormData {
   // Personal Details
@@ -77,11 +79,21 @@ export default function EmployeeFormModal({ isOpen, onClose, onSubmit, initialDa
   );
 
   const [activeSection, setActiveSection] = useState('personal');
+  const [passwordError, setPasswordError] = useState<string | null>(null);
 
   if (!isOpen) return null;
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
+    setPasswordError(null);
+    if (!initialData) {
+      const pwCheck = validatePassword(formData.password || '');
+      if (!pwCheck.isValid) {
+        setPasswordError(pwCheck.errors[0]);
+        setActiveSection('access');
+        return;
+      }
+    }
     onSubmit(formData);
   };
 
@@ -459,9 +471,18 @@ export default function EmployeeFormModal({ isOpen, onClose, onSubmit, initialDa
                         type="password"
                         required
                         value={formData.password}
-                        onChange={(e) => setFormData({ ...formData, password: e.target.value })}
+                        onChange={(e) => {
+                          setPasswordError(null);
+                          setFormData({ ...formData, password: e.target.value });
+                        }}
                         className="w-full px-3 py-2 rounded-lg border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-900 text-sm text-zinc-900 dark:text-zinc-100 focus:outline-none focus:ring-2 focus:ring-[#94cb3d]"
                       />
+                      {passwordError && (
+                        <p className="text-xs text-red-600 dark:text-red-400 mt-1">{passwordError}</p>
+                      )}
+                      <div className="mt-2">
+                        <PasswordRulesChecklist password={formData.password || ''} compact />
+                      </div>
                     </div>
                   )}
                 </div>

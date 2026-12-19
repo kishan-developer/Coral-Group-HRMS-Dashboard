@@ -30,6 +30,7 @@ import {
   ShieldCheck,
   Target,
   UserCheck,
+  UserCircle,
   UserPlus,
   Users,
   Wallet,
@@ -140,6 +141,11 @@ export const superadminNavigation: NavItem[] = [
       { name: 'Master Data', href: '/dashboard/superadmin/:userId/master', icon: Layers, pageId: 'master' },
       { name: 'Audit Logs', href: '/dashboard/superadmin/:userId/audit-logs', icon: FileText, pageId: 'audit-logs' },
     ],
+  },
+  {
+    name: 'Profile',
+    href: '/dashboard/superadmin/:userId/profile',
+    icon: UserCircle,
   },
   {
     name: 'Settings',
@@ -312,6 +318,11 @@ export const hrManagerNavigation: NavItem[] = [
     ],
   },
   {
+    name: 'Profile',
+    href: '/dashboard/hr_manager/:userId/profile',
+    icon: UserCircle,
+  },
+  {
     name: 'Settings',
     href: '/dashboard/hr_manager/:userId/settings',
     icon: Settings,
@@ -396,6 +407,11 @@ export const accountsNavigation: NavItem[] = [
     ],
   },
   {
+    name: 'Profile',
+    href: '/dashboard/accounts/:userId/profile',
+    icon: UserCircle,
+  },
+  {
     name: 'Settings',
     href: '/dashboard/accounts/:userId/settings',
     icon: Settings,
@@ -448,9 +464,23 @@ export const supportNavigation: NavItem[] = [
     icon: Users,
   },
   {
+    name: 'Attendance',
+    href: '/dashboard/support/:userId/attendance',
+    icon: Clock,
+    children: [
+      { name: 'Attendance View', href: '/dashboard/support/:userId/attendance', icon: Clock },
+      { name: 'Attendance Manage', href: '/dashboard/support/:userId/attendance/manage', icon: ClipboardCheck },
+    ],
+  },
+  {
     name: 'Reports',
     href: '/dashboard/support/:userId/reports',
     icon: BarChart3,
+  },
+  {
+    name: 'Profile',
+    href: '/dashboard/support/:userId/profile',
+    icon: UserCircle,
   },
   {
     name: 'Settings',
@@ -498,6 +528,11 @@ export const employeeNavigation: NavItem[] = [
   {
     name: 'Profile',
     href: '/dashboard/employee/:userId/profile',
-    icon: Users,
+    icon: UserCircle,
+  },
+  {
+    name: 'Settings',
+    href: '/dashboard/employee/:userId/settings',
+    icon: Settings,
   },
 ];

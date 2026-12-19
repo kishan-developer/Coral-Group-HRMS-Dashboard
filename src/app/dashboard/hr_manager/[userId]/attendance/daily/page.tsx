@@ -34,12 +34,17 @@ const normalizeStatus = (raw?: string): AttendanceStatus => {
   return 'Not Marked';
 };
 
+const getTodayLocalIso = () => {
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+};
+
 function DailyAttendancePageInner() {
   const searchParams = useSearchParams();
   const urlStatus = searchParams.get('status');
   const initialStatus = urlStatus && URL_TO_STATUS[urlStatus] ? URL_TO_STATUS[urlStatus] : 'All';
 
-  const [date, setDate] = useState<string>(() => new Date().toISOString().slice(0, 10));
+  const [date, setDate] = useState<string>(getTodayLocalIso);
   const [draftFilters, setDraftFilters] = useState<DailyFilterState>({ ...DEFAULT_DAILY_FILTERS, status: initialStatus });
   const [appliedFilters, setAppliedFilters] = useState<DailyFilterState>({ ...DEFAULT_DAILY_FILTERS, status: initialStatus });
 
@@ -92,6 +97,22 @@ function DailyAttendancePageInner() {
 
   useEffect(() => {
     fetchDailyAttendance();
+    const id = setInterval(() => {
+      if (typeof document === 'undefined' || document.visibilityState === 'visible') {
+        fetchDailyAttendance();
+      }
+    }, 5000);
+    const onFocus = () => fetchDailyAttendance();
+    const onVis = () => {
+      if (document.visibilityState === 'visible') fetchDailyAttendance();
+    };
+    window.addEventListener('focus', onFocus);
+    document.addEventListener('visibilitychange', onVis);
+    return () => {
+      clearInterval(id);
+      window.removeEventListener('focus', onFocus);
+      document.removeEventListener('visibilitychange', onVis);
+    };
   }, [fetchDailyAttendance]);
 
   useEffect(() => {

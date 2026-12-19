@@ -29,6 +29,8 @@ import {
   FileCheck,
 } from 'lucide-react';
 import axiosInstance from '@/lib/axiosInstance';
+import { validatePassword } from '@/lib/passwordRules';
+import PasswordRulesChecklist from '@/components/common/PasswordRulesChecklist';
 
 type UserRole = 'superadmin' | 'hr_manager' | 'accounts' | 'employee' | 'support';
 
@@ -167,13 +169,9 @@ export default function CreateUser() {
       return;
     }
 
-    if (formData.password.length < 8) {
-      showNotification('Password must be at least 8 characters long.', 'error');
-      return;
-    }
-
-    if (formData.password !== formData.confirmPassword) {
-      showNotification('Passwords do not match.', 'error');
+    const pwCheck = validatePassword(formData.password, formData.confirmPassword);
+    if (!pwCheck.isValid) {
+      showNotification(pwCheck.errors[0], 'error');
       return;
     }
 
@@ -600,73 +598,12 @@ export default function CreateUser() {
                     </div>
                   </div>
 
-                  {/* Password Strength Indicator Bar */}
-                  {formData.password && (
-                    <div className="p-3.5 bg-zinc-50 dark:bg-zinc-800/40 rounded-xl border border-zinc-200/60 dark:border-zinc-800 space-y-2.5">
-                      <div className="flex items-center justify-between text-xs">
-                        <span className="text-zinc-500 dark:text-zinc-400">Password Strength:</span>
-                        <span className={`font-semibold ${getStrengthLabel().text}`}>
-                          {getStrengthLabel().label}
-                        </span>
-                      </div>
-
-                      <div className="w-full h-1.5 bg-zinc-200 dark:bg-zinc-700 rounded-full overflow-hidden flex gap-1">
-                        <div
-                          className={`h-full transition-all duration-300 ${
-                            strengthScore >= 1 ? getStrengthLabel().color : 'bg-transparent'
-                          } w-1/4`}
-                        />
-                        <div
-                          className={`h-full transition-all duration-300 ${
-                            strengthScore >= 2 ? getStrengthLabel().color : 'bg-transparent'
-                          } w-1/4`}
-                        />
-                        <div
-                          className={`h-full transition-all duration-300 ${
-                            strengthScore >= 3 ? getStrengthLabel().color : 'bg-transparent'
-                          } w-1/4`}
-                        />
-                        <div
-                          className={`h-full transition-all duration-300 ${
-                            strengthScore >= 4 ? getStrengthLabel().color : 'bg-transparent'
-                          } w-1/4`}
-                        />
-                      </div>
-
-                      <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 pt-1 text-[11px]">
-                        <div className="flex items-center gap-1.5">
-                          {passwordCriteria.minLength ? (
-                            <CheckCircle2 className="w-3.5 h-3.5 text-emerald-500" />
-                          ) : (
-                            <AlertCircle className="w-3.5 h-3.5 text-zinc-400" />
-                          )}
-                          <span className={passwordCriteria.minLength ? 'text-zinc-700 dark:text-zinc-300' : 'text-zinc-400'}>
-                            At least 8 characters
-                          </span>
-                        </div>
-                        <div className="flex items-center gap-1.5">
-                          {passwordCriteria.hasNumberOrSymbol ? (
-                            <CheckCircle2 className="w-3.5 h-3.5 text-emerald-500" />
-                          ) : (
-                            <AlertCircle className="w-3.5 h-3.5 text-zinc-400" />
-                          )}
-                          <span className={passwordCriteria.hasNumberOrSymbol ? 'text-zinc-700 dark:text-zinc-300' : 'text-zinc-400'}>
-                            Numbers or symbols
-                          </span>
-                        </div>
-                        <div className="flex items-center gap-1.5">
-                          {passwordCriteria.passwordsMatch ? (
-                            <CheckCircle2 className="w-3.5 h-3.5 text-emerald-500" />
-                          ) : (
-                            <AlertCircle className="w-3.5 h-3.5 text-zinc-400" />
-                          )}
-                          <span className={passwordCriteria.passwordsMatch ? 'text-zinc-700 dark:text-zinc-300' : 'text-zinc-400'}>
-                            Passwords match
-                          </span>
-                        </div>
-                      </div>
-                    </div>
-                  )}
+                  {/* Shared Password Rules Checklist */}
+                  <PasswordRulesChecklist
+                    password={formData.password}
+                    confirmPassword={formData.confirmPassword}
+                    compact
+                  />
                 </div>
               </div>
 
