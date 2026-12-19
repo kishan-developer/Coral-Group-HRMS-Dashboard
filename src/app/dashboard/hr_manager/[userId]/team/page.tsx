@@ -7,6 +7,7 @@ import StatsCard from '@/components/ui/Card/StatsCard';
 import Card from '@/components/ui/Card/Card';
 import Button from '@/components/ui/Button/Button';
 import Badge from '@/components/ui/Badge/Badge';
+import axiosInstance from '@/lib/axiosInstance';
 
 interface TeamMember {
   id: string;
@@ -24,26 +25,44 @@ export default function TeamPage() {
   const [teamMembers, setTeamMembers] = useState<TeamMember[]>([]);
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState('');
-  const [deptFilter, setDeptFilter] = useState('All'); 
+  const [deptFilter, setDeptFilter] = useState('All');
 
   useEffect(() => {
     fetchTeamMembers();
   }, []);
 
+  const normalizeStatus = (raw: any): TeamMember['status'] => {
+    const s = String(raw?.employeeStatus || raw?.status || '').toLowerCase();
+    if (s.includes('leave')) return 'on_leave';
+    if (s === 'terminated') return 'terminated';
+    if (s === 'inactive' || raw?.isActive === false) return 'inactive';
+    return 'active';
+  };
+
   const fetchTeamMembers = async () => {
     try {
-      const BACKEND_URL = process.env.NEXT_PUBLIC_API_URL || '';
-      const response = await fetch(`${BACKEND_URL}/employees`, {
-        headers: {
-          'Authorization': `Bearer ${localStorage.getItem('token')}`,
-        },
-      });
-      const data = await response.json();
-      if (data.success) {
-        setTeamMembers(data.data.employees || data.data || []);
-      }
+      setLoading(true);
+      const { data } = await axiosInstance.get('/employees');
+      const rawList = Array.isArray(data?.data)
+        ? data.data
+        : Array.isArray(data?.data?.employees)
+          ? data.data.employees
+          : [];
+      const mapped: TeamMember[] = rawList.map((e: any) => ({
+        id: e._id || e.id || '',
+        firstName: e.firstName || e.name?.split(' ')[0] || '',
+        lastName: e.lastName || e.name?.split(' ').slice(1).join(' ') || '',
+        email: e.email || '',
+        employeeId: e.employeeId || '',
+        department: typeof e.department === 'object' ? e.department?.name || 'Unassigned' : e.department || 'Unassigned',
+        designation: typeof e.designation === 'object' ? e.designation?.name || 'N/A' : e.designation || 'N/A',
+        status: normalizeStatus(e),
+        location: e.workLocation || e.location || e.city || 'N/A',
+      }));
+      setTeamMembers(mapped);
     } catch (error) {
       console.error('Error fetching team members:', error);
+      setTeamMembers([]);
     } finally {
       setLoading(false);
     }
@@ -52,14 +71,8 @@ export default function TeamPage() {
   const handleDelete = async (memberId: string) => {
     if (confirm('Are you sure you want to delete this team member?')) {
       try {
-        const response = await fetch(`${process.env.NEXT_PUBLIC_API_URL || ''}/employees/${memberId}`, {
-          method: 'DELETE',
-          headers: {
-            'Authorization': `Bearer ${localStorage.getItem('token')}`,
-          },
-        });
-        const data = await response.json();
-        if (data.success) {
+        const { data } = await axiosInstance.delete(`/employees/${memberId}`);
+        if (data?.success) {
           fetchTeamMembers();
         }
       } catch (error) {
@@ -77,11 +90,11 @@ export default function TeamPage() {
     return matchesSearch && matchesDept;
   });
 
-  const departments = ['All', ...Array.from(new Set(teamMembers.map(m => m.department)))];
+  const departments = ['All', ...Array.from(new Set(teamMembers.map(m => m.department).filter(Boolean)))];
+  const deptCount = Math.max(departments.length - 1, 0);
 
   const activeCount = teamMembers.filter((m) => m.status === 'active').length;
   const leaveCount = teamMembers.filter((m) => m.status === 'on_leave').length;
-  const inactiveCount = teamMembers.filter((m) => m.status === 'inactive').length;
 
   if (loading) {
     return (
@@ -111,7 +124,7 @@ export default function TeamPage() {
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
         <StatsCard title="Active Members" value={activeCount} icon={UserCheck} trend="Present" trendUp />
         <StatsCard title="On Leave" value={leaveCount} icon={UserX} trend="Away" />
-        <StatsCard title="Total Teams" value={teamMembers.length} icon={Users} trend="Across 4 depts" trendUp />
+        <StatsCard title="Total Teams" value={teamMembers.length} icon={Users} trend={`Across ${deptCount} depts`} trendUp />
       </div>
 
       <Card className="p-5">

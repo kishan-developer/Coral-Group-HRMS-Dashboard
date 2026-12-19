@@ -20,7 +20,7 @@ import {
   Trash2,
   ShieldAlert,
 } from 'lucide-react';
-import { getToken } from '@/lib/auth';
+import axiosInstance from '@/lib/axiosInstance';
 import { ActionButtons } from '@/components/ui/action-buttons';
 import { Card, CardContent } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
@@ -48,74 +48,10 @@ interface UserItem {
   };
 }
 
-const FALLBACK_DEMO_USERS: UserItem[] = [
-  {
-    _id: 'usr-101',
-    firstName: 'Kishan',
-    lastName: 'Kumar',
-    email: 'kishan@company.com',
-    employeeId: 'CG-EMP-001',
-    company: 'Coral Group HQ',
-    department: 'Executive Board',
-    role: 'superadmin',
-    isActive: true,
-    lastLogin: '2026-08-27T08:30:00Z',
-  },
-  {
-    _id: 'usr-102',
-    firstName: 'Sarah',
-    lastName: 'Johnson',
-    email: 'sarah.j@company.com',
-    employeeId: 'CG-EMP-002',
-    company: 'Coral Tech',
-    department: 'Human Resources',
-    role: 'hr_manager',
-    isActive: true,
-    lastLogin: '2026-08-26T14:20:00Z',
-  },
-  {
-    _id: 'usr-103',
-    firstName: 'Amit',
-    lastName: 'Verma',
-    email: 'amit.v@company.com',
-    employeeId: 'CG-EMP-003',
-    company: 'Coral Tech',
-    department: 'Finance & Accounts',
-    role: 'accounts',
-    isActive: true,
-    lastLogin: '2026-08-25T11:45:00Z',
-  },
-  {
-    _id: 'usr-104',
-    firstName: 'Priya',
-    lastName: 'Sharma',
-    email: 'priya.s@company.com',
-    employeeId: 'CG-EMP-004',
-    company: 'Coral Infra',
-    department: 'Engineering',
-    role: 'employee',
-    isActive: true,
-    lastLogin: '2026-08-24T09:10:00Z',
-  },
-  {
-    _id: 'usr-105',
-    firstName: 'Vikram',
-    lastName: 'Malhotra',
-    email: 'vikram.m@company.com',
-    employeeId: 'CG-EMP-005',
-    company: 'Coral Infra',
-    department: 'IT Operations',
-    role: 'support',
-    isActive: false,
-    lastLogin: '2026-08-10T16:00:00Z',
-  },
-];
-
 export default function UsersList() {
   const params = useParams();
   const router = useRouter();
   const userId = params.userId as string;
-  const BACKEND_URL = process.env.NEXT_PUBLIC_API_URL || '';
 
   const [users, setUsers] = useState<UserItem[]>([]);
   const [loading, setLoading] = useState(true);
@@ -136,50 +72,24 @@ export default function UsersList() {
     setTimeout(() => setToast(null), 3500);
   };
 
-  const getApiUrl = (path: string) => {
-    const envUrl = process.env.NEXT_PUBLIC_API_URL || '';
-    let base = envUrl.trim().replace(/\/+$/, '');
-
-    if (!base.endsWith('/api/v1')) {
-      if (base.endsWith('/api')) {
-        base = `${base}/v1`;
-      } else {
-        base = `${base}/api/v1`;
-      }
-    }
-
-    const cleanPath = path.replace(/^\/+/, '');
-    return `${base}/${cleanPath}`;
-  };
-
   const fetchUsers = async () => {
     setLoading(true);
     try {
-      const token = getToken();
-      const headers: Record<string, string> = {};
-      if (token) {
-        headers['Authorization'] = `Bearer ${token}`;
-      }
+      const response = await axiosInstance.get('/users', { params: { limit: 100 } });
+      const data = response.data;
 
-      const response = await fetch(getApiUrl('users?limit=100'), { headers });
-      const data = await response.json();
-
-      const fetchedUsers = Array.isArray(data.data?.users)
+      const fetchedUsers = Array.isArray(data?.data?.users)
         ? data.data.users
-        : Array.isArray(data.data)
+        : Array.isArray(data?.data)
         ? data.data
-        : Array.isArray(data.users)
+        : Array.isArray(data?.users)
         ? data.users
-        : null;
+        : [];
 
-      if (response.ok && fetchedUsers) {
-        setUsers(fetchedUsers);
-      } else {
-        setUsers(FALLBACK_DEMO_USERS);
-      }
+      setUsers(fetchedUsers);
     } catch (error) {
       console.error('Error fetching users from backend:', error);
-      setUsers(FALLBACK_DEMO_USERS);
+      setUsers([]);
     } finally {
       setLoading(false);
     }
@@ -197,42 +107,21 @@ export default function UsersList() {
   const confirmBlock = async () => {
     if (!userToBlock) return;
     try {
-      const token = getToken();
-      const headers: Record<string, string> = {
-        'Content-Type': 'application/json',
-      };
-      if (token) headers['Authorization'] = `Bearer ${token}`;
-
       const endpoint = userToBlock.isActive
-        ? `users/${userToBlock._id}/deactivate`
-        : `users/${userToBlock._id}/activate`;
+        ? `/users/${userToBlock._id}/deactivate`
+        : `/users/${userToBlock._id}/activate`;
 
-      let response = await fetch(getApiUrl(endpoint), {
-        method: 'PATCH',
-        headers,
-      });
-
-      if (!response.ok) {
-        response = await fetch(getApiUrl(`users/${userToBlock._id}/toggle-status`), {
-          method: 'PATCH',
-          headers,
-        });
-      }
-
-      if (response.ok) {
-        showToast(`User status for ${userToBlock.email} updated successfully!`, 'success');
-        fetchUsers();
-      } else {
-        setUsers((prev) =>
-          prev.map((u) => (u._id === userToBlock._id ? { ...u, isActive: !u.isActive } : u))
-        );
-        showToast(`User status for ${userToBlock.email} updated successfully!`, 'success');
-      }
-    } catch (error) {
-      setUsers((prev) =>
-        prev.map((u) => (u._id === userToBlock._id ? { ...u, isActive: !u.isActive } : u))
-      );
+      await axiosInstance.patch(endpoint);
       showToast(`User status for ${userToBlock.email} updated successfully!`, 'success');
+      fetchUsers();
+    } catch (error: any) {
+      console.error('Error updating user status:', error);
+      showToast(
+        error?.response?.data?.error?.message ||
+          error?.response?.data?.message ||
+          `Failed to update status for ${userToBlock.email}`,
+        'error'
+      );
     } finally {
       setBlockConfirmOpen(false);
       setUserToBlock(null);
@@ -247,24 +136,17 @@ export default function UsersList() {
   const confirmDelete = async () => {
     if (!userToDelete) return;
     try {
-      const token = getToken();
-      const headers: Record<string, string> = {};
-      if (token) headers['Authorization'] = `Bearer ${token}`;
-
-      const response = await fetch(getApiUrl(`users/${userToDelete._id}`), {
-        method: 'DELETE',
-        headers,
-      });
-      if (response.ok) {
-        showToast(`Employee record for ${userToDelete.email} deleted successfully`, 'success');
-        fetchUsers();
-      } else {
-        setUsers((prev) => prev.filter((u) => u._id !== userToDelete._id));
-        showToast(`Employee record for ${userToDelete.email} deleted successfully`, 'success');
-      }
-    } catch (error) {
-      setUsers((prev) => prev.filter((u) => u._id !== userToDelete._id));
+      await axiosInstance.delete(`/users/${userToDelete._id}`);
       showToast(`Employee record for ${userToDelete.email} deleted successfully`, 'success');
+      fetchUsers();
+    } catch (error: any) {
+      console.error('Error deleting user:', error);
+      showToast(
+        error?.response?.data?.error?.message ||
+          error?.response?.data?.message ||
+          `Failed to delete record for ${userToDelete.email}`,
+        'error'
+      );
     } finally {
       setDeleteConfirmOpen(false);
       setUserToDelete(null);
@@ -288,33 +170,17 @@ export default function UsersList() {
     }
 
     try {
-      const token = getToken();
-      const headers: Record<string, string> = {
-        'Content-Type': 'application/json',
-      };
-      if (token) headers['Authorization'] = `Bearer ${token}`;
-
-      const response = await fetch(getApiUrl(`users/${user._id}`), {
-        method: 'PUT',
-        headers,
-        body: JSON.stringify({ role: newRole }),
-      });
-
-      const data = await response.json();
-      if (data.success || response.ok) {
-        showToast(`Role for ${user.email} updated to ${newRole.toUpperCase()}`, 'success');
-        fetchUsers();
-      } else {
-        setUsers((prev) =>
-          prev.map((u) => (u._id === user._id ? { ...u, role: newRole as any } : u))
-        );
-        showToast(`Role for ${user.email} updated to ${newRole.toUpperCase()}`, 'success');
-      }
-    } catch (error) {
-      setUsers((prev) =>
-        prev.map((u) => (u._id === user._id ? { ...u, role: newRole as any } : u))
-      );
+      await axiosInstance.put(`/users/${user._id}`, { role: newRole });
       showToast(`Role for ${user.email} updated to ${newRole.toUpperCase()}`, 'success');
+      fetchUsers();
+    } catch (error: any) {
+      console.error('Error updating role:', error);
+      showToast(
+        error?.response?.data?.error?.message ||
+          error?.response?.data?.message ||
+          `Failed to update role for ${user.email}`,
+        'error'
+      );
     } finally {
       setRoleDropdownOpen(null);
       setDropdownPosition(null);
@@ -547,12 +413,12 @@ export default function UsersList() {
 
                       <td className="px-4 py-3.5">
                         <Badge variant="outline" className="text-[10px] font-mono font-bold border-zinc-300 dark:border-zinc-700">
-                          {user.employeeId || 'CG-EMP-000'}
+                          {user.employeeId || '—'}
                         </Badge>
                       </td>
 
                       <td className="px-4 py-3.5 text-xs font-semibold text-zinc-700 dark:text-zinc-300">
-                        {user.company || user.employeeDetails?.company || 'Coral Group HQ'}
+                        {user.company || user.employeeDetails?.company || '—'}
                       </td>
 
                       <td className="px-4 py-3.5 relative">

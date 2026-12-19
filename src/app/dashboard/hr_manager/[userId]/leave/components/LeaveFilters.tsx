@@ -15,6 +15,9 @@ interface LeaveFiltersProps {
   onStatusChange: (value: string) => void;
   selectedBranch: string;
   onBranchChange: (value: string) => void;
+  employees?: Array<{ id: string; name: string }>;
+  departments?: string[];
+  branches?: string[];
 }
 
 export default function LeaveFilters({
@@ -30,10 +33,12 @@ export default function LeaveFilters({
   onStatusChange,
   selectedBranch,
   onBranchChange,
+  employees = [],
+  departments = [],
+  branches = [],
 }: LeaveFiltersProps) {
   return (
     <div className="flex flex-wrap gap-4">
-      {/* Date Range Filter */}
       <div className="flex-1 min-w-[180px]">
         <label className="block text-sm font-medium text-zinc-700 dark:text-zinc-300 mb-2">
           <div className="flex items-center gap-2">
@@ -54,7 +59,6 @@ export default function LeaveFilters({
         </select>
       </div>
 
-      {/* Employee Filter */}
       <div className="flex-1 min-w-[180px]">
         <label className="block text-sm font-medium text-zinc-700 dark:text-zinc-300 mb-2">
           <div className="flex items-center gap-2">
@@ -68,14 +72,14 @@ export default function LeaveFilters({
           className="w-full px-3 py-2 border border-zinc-300 dark:border-zinc-700 rounded-lg bg-white dark:bg-zinc-800 text-zinc-900 dark:text-zinc-100 focus:ring-2 focus:ring-[#94cb3d] focus:border-transparent"
         >
           <option value="">All Employees</option>
-          <option value="1">Rahul Sharma</option>
-          <option value="2">Amit Kumar</option>
-          <option value="3">Priya Singh</option>
-          <option value="4">John Doe</option>
+          {employees.map((emp) => (
+            <option key={emp.id} value={emp.name}>
+              {emp.name}
+            </option>
+          ))}
         </select>
       </div>
 
-      {/* Department Filter */}
       <div className="flex-1 min-w-[180px]">
         <label className="block text-sm font-medium text-zinc-700 dark:text-zinc-300 mb-2">
           <div className="flex items-center gap-2">
@@ -89,15 +93,14 @@ export default function LeaveFilters({
           className="w-full px-3 py-2 border border-zinc-300 dark:border-zinc-700 rounded-lg bg-white dark:bg-zinc-800 text-zinc-900 dark:text-zinc-100 focus:ring-2 focus:ring-[#94cb3d] focus:border-transparent"
         >
           <option value="">All Departments</option>
-          <option value="sales">Sales</option>
-          <option value="hr">HR</option>
-          <option value="it">IT</option>
-          <option value="finance">Finance</option>
-          <option value="operations">Operations</option>
+          {departments.map((dept) => (
+            <option key={dept} value={dept}>
+              {dept}
+            </option>
+          ))}
         </select>
       </div>
 
-      {/* Leave Type Filter */}
       <div className="flex-1 min-w-[180px]">
         <label className="block text-sm font-medium text-zinc-700 dark:text-zinc-300 mb-2">
           <div className="flex items-center gap-2">
@@ -113,14 +116,11 @@ export default function LeaveFilters({
           <option value="">All Types</option>
           <option value="casual">Casual Leave</option>
           <option value="sick">Sick Leave</option>
-          <option value="earned">Earned Leave</option>
-          <option value="maternity">Maternity Leave</option>
+          <option value="privilege">Privilege Leave</option>
           <option value="paternity">Paternity Leave</option>
-          <option value="unpaid">Unpaid Leave</option>
         </select>
       </div>
 
-      {/* Status Filter */}
       <div className="flex-1 min-w-[180px]">
         <label className="block text-sm font-medium text-zinc-700 dark:text-zinc-300 mb-2">
           Status
@@ -137,7 +137,6 @@ export default function LeaveFilters({
         </select>
       </div>
 
-      {/* Branch Filter */}
       <div className="flex-1 min-w-[180px]">
         <label className="block text-sm font-medium text-zinc-700 dark:text-zinc-300 mb-2">
           <div className="flex items-center gap-2">
@@ -151,10 +150,11 @@ export default function LeaveFilters({
           className="w-full px-3 py-2 border border-zinc-300 dark:border-zinc-700 rounded-lg bg-white dark:bg-zinc-800 text-zinc-900 dark:text-zinc-100 focus:ring-2 focus:ring-[#94cb3d] focus:border-transparent"
         >
           <option value="">All Branches</option>
-          <option value="headquarters">Headquarters</option>
-          <option value="north">North Branch</option>
-          <option value="south">South Branch</option>
-          <option value="east">East Branch</option>
+          {branches.map((branch) => (
+            <option key={branch} value={branch}>
+              {branch}
+            </option>
+          ))}
         </select>
       </div>
     </div>

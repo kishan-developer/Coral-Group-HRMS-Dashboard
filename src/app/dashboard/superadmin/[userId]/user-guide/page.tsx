@@ -51,7 +51,7 @@ export interface MindNode {
 export default function AdvancedMindMapUserGuide() {
   const params = useParams();
   const router = useRouter();
-  const userId = (params.userId as string) || '6a8abc6bfd73fb208b7611b4';
+  const userId = (params.userId as string) || '';
 
   const [selectedNodeId, setSelectedNodeId] = useState<string>('leave-engine');
   const [activeCategory, setActiveCategory] = useState<string>('all');
@@ -345,7 +345,7 @@ export default function AdvancedMindMapUserGuide() {
         'Click Approve or Reject for instant status update & email alert.',
       ],
       dbEndpoint: '/api/v1/leaves/approvals',
-      targetRoute: `/dashboard/superadmin/${userId}/reports`,
+      targetRoute: `/dashboard/superadmin/${userId}/approvals`,
       x: 480,
       y: 530,
       accentColor: '#f59e0b',

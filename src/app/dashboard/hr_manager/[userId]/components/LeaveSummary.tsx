@@ -1,25 +1,121 @@
 'use client';
 
-import { CalendarDays, Clock, Sun, Users, ShieldCheck, Award, Info } from 'lucide-react';
+import { useEffect, useState } from 'react';
+import { CalendarDays, Clock, Sun, Users, ShieldCheck } from 'lucide-react';
 import { Card, CardContent } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
+import axiosInstance from '@/lib/axiosInstance';
 
-const leaveStats = [
-  { label: 'Applied Today', value: '7 Applications', icon: CalendarDays, color: 'bg-blue-50 text-blue-600 dark:bg-blue-950/50' },
-  { label: 'Pending Approvals', value: '12 Pending', icon: Clock, color: 'bg-amber-50 text-amber-600 dark:bg-amber-950/50' },
-  { label: 'On Approved Leave', value: '1 Staff', icon: Sun, color: 'bg-purple-50 text-purple-600 dark:bg-purple-950/50' },
-  { label: 'Team Available Rate', value: '88% Turnout', icon: Users, color: 'bg-emerald-50 text-emerald-600 dark:bg-emerald-950/50' },
-];
-
-const indianHolidays = [
-  { date: '26 Jan 2026', name: 'Republic Day', type: 'Gazetted National Holiday' },
-  { date: '14 Mar 2026', name: 'Holi (Festival of Colors)', type: 'Gazetted Holiday' },
-  { date: '15 Aug 2026', name: 'Independence Day', type: 'Gazetted National Holiday' },
-  { date: '02 Oct 2026', name: 'Gandhi Jayanti', type: 'Gazetted National Holiday' },
-  { date: '08 Nov 2026', name: 'Diwali (Deepavali)', type: 'Festival Holiday' },
-];
+interface HolidayItem {
+  id: string;
+  date: string;
+  name: string;
+  type: string;
+}
 
 export default function LeaveSummary() {
+  const [appliedToday, setAppliedToday] = useState(0);
+  const [pendingApprovals, setPendingApprovals] = useState(0);
+  const [onApprovedLeave, setOnApprovedLeave] = useState(0);
+  const [approvedTotal, setApprovedTotal] = useState(0);
+  const [holidays, setHolidays] = useState<HolidayItem[]>([]);
+  const [loading, setLoading] = useState(true);
+
+  useEffect(() => {
+    let mounted = true;
+    const loadLeaveSummary = async () => {
+      try {
+        const [leavesRes, holidaysRes] = await Promise.allSettled([
+          axiosInstance.get('/leaves'),
+          axiosInstance.get('/leaves/holidays'),
+        ]);
+
+        if (!mounted) return;
+
+        const leavesRaw =
+          leavesRes.status === 'fulfilled'
+            ? leavesRes.value.data?.data?.leaves ||
+              leavesRes.value.data?.data?.items ||
+              (Array.isArray(leavesRes.value.data?.data) ? leavesRes.value.data.data : [])
+            : [];
+
+        const todayIso = new Date().toISOString().split('T')[0];
+        const todayStart = new Date();
+        todayStart.setHours(0, 0, 0, 0);
+        const todayEnd = new Date();
+        todayEnd.setHours(23, 59, 59, 999);
+
+        let todayApplied = 0;
+        let pending = 0;
+        let onLeaveNow = 0;
+        let approved = 0;
+
+        leavesRaw.forEach((l: any) => {
+          const status = String(l.status || '').toLowerCase();
+          const created = l.createdAt ? new Date(l.createdAt).toISOString().split('T')[0] : '';
+          if (created === todayIso) todayApplied += 1;
+          if (status === 'pending') pending += 1;
+          if (status === 'approved') {
+            approved += 1;
+            const from = l.fromDate ? new Date(l.fromDate) : null;
+            const to = l.toDate ? new Date(l.toDate) : null;
+            if (from && to && from <= todayEnd && to >= todayStart) {
+              onLeaveNow += 1;
+            }
+          }
+        });
+
+        setAppliedToday(todayApplied);
+        setPendingApprovals(pending);
+        setOnApprovedLeave(onLeaveNow);
+        setApprovedTotal(approved);
+
+        const holidaysRaw =
+          holidaysRes.status === 'fulfilled'
+            ? holidaysRes.value.data?.data?.holidays ||
+              (Array.isArray(holidaysRes.value.data?.data) ? holidaysRes.value.data.data : [])
+            : [];
+
+        setHolidays(
+          holidaysRaw.slice(0, 5).map((h: any, idx: number) => ({
+            id: String(h._id || h.id || idx),
+            name: h.name || h.title || 'Holiday',
+            type: h.type || 'Company Holiday',
+            date: h.date
+              ? new Date(h.date).toLocaleDateString('en-IN', {
+                  day: '2-digit',
+                  month: 'short',
+                  year: 'numeric',
+                })
+              : '—',
+          }))
+        );
+      } catch {
+        if (mounted) {
+          setAppliedToday(0);
+          setPendingApprovals(0);
+          setOnApprovedLeave(0);
+          setApprovedTotal(0);
+          setHolidays([]);
+        }
+      } finally {
+        if (mounted) setLoading(false);
+      }
+    };
+
+    loadLeaveSummary();
+    return () => {
+      mounted = false;
+    };
+  }, []);
+
+  const leaveStats = [
+    { label: 'Applied Today', value: `${appliedToday} Applications`, icon: CalendarDays, color: 'bg-blue-50 text-blue-600 dark:bg-blue-950/50' },
+    { label: 'Pending Approvals', value: `${pendingApprovals} Pending`, icon: Clock, color: 'bg-amber-50 text-amber-600 dark:bg-amber-950/50' },
+    { label: 'On Approved Leave', value: `${onApprovedLeave} Staff`, icon: Sun, color: 'bg-purple-50 text-purple-600 dark:bg-purple-950/50' },
+    { label: 'Total Approved', value: `${approvedTotal} Requests`, icon: Users, color: 'bg-emerald-50 text-emerald-600 dark:bg-emerald-950/50' },
+  ];
+
   return (
     <div className="space-y-4 font-sans">
       {/* 6-Month Probation & Priority Consumption Rule Banner */}
@@ -63,29 +159,35 @@ export default function LeaveSummary() {
           ))}
         </div>
 
-        {/* Right Column: Indian National Holidays */}
+        {/* Right Column: Upcoming Holidays from DB */}
         <Card className="rounded-2xl border border-zinc-200/80 dark:border-zinc-800 shadow-sm overflow-hidden">
           <CardContent className="p-5 space-y-3">
             <div className="flex items-center justify-between border-b border-zinc-100 dark:border-zinc-800 pb-2">
               <h4 className="text-xs font-bold text-zinc-900 dark:text-zinc-50 uppercase tracking-wider">
-                Upcoming Indian Holidays
+                Upcoming Holidays
               </h4>
-              <Badge variant="outline" className="text-[10px]">2026 Calendar</Badge>
+              <Badge variant="outline" className="text-[10px]">{new Date().getFullYear()} Calendar</Badge>
             </div>
 
-            <div className="space-y-2.5">
-              {indianHolidays.map((h) => (
-                <div key={h.name} className="flex items-center justify-between text-xs">
-                  <div>
-                    <p className="font-bold text-zinc-900 dark:text-zinc-100">{h.name}</p>
-                    <p className="text-[10px] text-zinc-500">{h.type}</p>
+            {loading ? (
+              <p className="text-xs text-zinc-400 py-4 text-center">Loading holidays...</p>
+            ) : holidays.length === 0 ? (
+              <p className="text-xs text-zinc-400 py-4 text-center">No holidays configured yet.</p>
+            ) : (
+              <div className="space-y-2.5">
+                {holidays.map((h) => (
+                  <div key={h.id} className="flex items-center justify-between text-xs">
+                    <div>
+                      <p className="font-bold text-zinc-900 dark:text-zinc-100">{h.name}</p>
+                      <p className="text-[10px] text-zinc-500">{h.type}</p>
+                    </div>
+                    <span className="text-xs font-mono font-bold text-[#94cb3d] bg-[#94cb3d]/10 px-2.5 py-1 rounded-lg border border-[#94cb3d]/20">
+                      {h.date}
+                    </span>
                   </div>
-                  <span className="text-xs font-mono font-bold text-[#94cb3d] bg-[#94cb3d]/10 px-2.5 py-1 rounded-lg border border-[#94cb3d]/20">
-                    {h.date}
-                  </span>
-                </div>
-              ))}
-            </div>
+                ))}
+              </div>
+            )}
           </CardContent>
         </Card>
       </div>

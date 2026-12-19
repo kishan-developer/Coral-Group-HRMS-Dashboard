@@ -1,28 +1,58 @@
 'use client';
 
-import { X, Check, XCircle, MessageSquare, FileText, Calendar, User, Building2, Briefcase } from 'lucide-react';
+import { useState } from 'react';
+import { X, Check, XCircle, MessageSquare, FileText, Calendar, User } from 'lucide-react';
+import axiosInstance from '@/lib/axiosInstance';
 
 interface LeaveApprovalPanelProps {
   leaveRequest: any;
   isOpen: boolean;
   onClose: () => void;
+  onActionComplete?: () => void;
 }
 
-export default function LeaveApprovalPanel({ leaveRequest, isOpen, onClose }: LeaveApprovalPanelProps) {
-  if (!isOpen) return null;
+export default function LeaveApprovalPanel({
+  leaveRequest,
+  isOpen,
+  onClose,
+  onActionComplete,
+}: LeaveApprovalPanelProps) {
+  const [remarks, setRemarks] = useState('');
+  const [submitting, setSubmitting] = useState(false);
 
-  const handleApprove = () => {
-    alert('Leave request approved!');
-    onClose();
+  if (!isOpen || !leaveRequest) return null;
+
+  const targetId = leaveRequest.rawId || leaveRequest.id;
+
+  const handleApprove = async () => {
+    setSubmitting(true);
+    try {
+      await axiosInstance.put(`/leaves/${targetId}/approve`, {
+        managerNotes: remarks || 'Approved by HR Manager',
+      });
+      onActionComplete?.();
+      onClose();
+    } catch (err) {
+      console.error('Failed to approve leave:', err);
+    } finally {
+      setSubmitting(false);
+    }
   };
 
-  const handleReject = () => {
-    alert('Leave request rejected!');
-    onClose();
-  };
-
-  const handleRequestInfo = () => {
-    alert('Requesting more information from employee');
+  const handleReject = async () => {
+    setSubmitting(true);
+    try {
+      await axiosInstance.put(`/leaves/${targetId}/reject`, {
+        rejectionReason: remarks || 'Rejected by HR Manager',
+        managerNotes: remarks || 'Rejected by HR Manager',
+      });
+      onActionComplete?.();
+      onClose();
+    } catch (err) {
+      console.error('Failed to reject leave:', err);
+    } finally {
+      setSubmitting(false);
+    }
   };
 
   return (
@@ -40,7 +70,6 @@ export default function LeaveApprovalPanel({ leaveRequest, isOpen, onClose }: Le
         </div>
 
         <div className="p-6 space-y-6">
-          {/* Employee Details */}
           <div className="bg-zinc-50 dark:bg-zinc-800 rounded-xl p-5">
             <h3 className="text-lg font-semibold text-zinc-900 dark:text-zinc-100 mb-4 flex items-center gap-2">
               <User className="h-5 w-5 text-[#94cb3d]" />
@@ -49,24 +78,23 @@ export default function LeaveApprovalPanel({ leaveRequest, isOpen, onClose }: Le
             <div className="grid grid-cols-2 gap-4">
               <div>
                 <p className="text-xs text-zinc-500 dark:text-zinc-400">Employee ID</p>
-                <p className="text-sm font-medium text-zinc-900 dark:text-zinc-100">{leaveRequest?.id || 'EMP001'}</p>
+                <p className="text-sm font-medium text-zinc-900 dark:text-zinc-100">{leaveRequest.employeeId || '—'}</p>
               </div>
               <div>
                 <p className="text-xs text-zinc-500 dark:text-zinc-400">Name</p>
-                <p className="text-sm font-medium text-zinc-900 dark:text-zinc-100">{leaveRequest?.employee || 'Rahul Sharma'}</p>
+                <p className="text-sm font-medium text-zinc-900 dark:text-zinc-100">{leaveRequest.employee || leaveRequest.name || '—'}</p>
               </div>
               <div>
                 <p className="text-xs text-zinc-500 dark:text-zinc-400">Department</p>
-                <p className="text-sm font-medium text-zinc-900 dark:text-zinc-100">{leaveRequest?.department || 'Sales'}</p>
+                <p className="text-sm font-medium text-zinc-900 dark:text-zinc-100">{leaveRequest.department || '—'}</p>
               </div>
               <div>
                 <p className="text-xs text-zinc-500 dark:text-zinc-400">Designation</p>
-                <p className="text-sm font-medium text-zinc-900 dark:text-zinc-100">Senior Executive</p>
+                <p className="text-sm font-medium text-zinc-900 dark:text-zinc-100">{leaveRequest.designation || '—'}</p>
               </div>
             </div>
           </div>
 
-          {/* Leave Information */}
           <div className="bg-zinc-50 dark:bg-zinc-800 rounded-xl p-5">
             <h3 className="text-lg font-semibold text-zinc-900 dark:text-zinc-100 mb-4 flex items-center gap-2">
               <Calendar className="h-5 w-5 text-blue-500" />
@@ -75,87 +103,75 @@ export default function LeaveApprovalPanel({ leaveRequest, isOpen, onClose }: Le
             <div className="grid grid-cols-2 gap-4">
               <div>
                 <p className="text-xs text-zinc-500 dark:text-zinc-400">Leave Type</p>
-                <p className="text-sm font-medium text-zinc-900 dark:text-zinc-100">{leaveRequest?.leaveType || 'Casual Leave'}</p>
+                <p className="text-sm font-medium text-zinc-900 dark:text-zinc-100">{leaveRequest.leaveType || '—'}</p>
               </div>
               <div>
                 <p className="text-xs text-zinc-500 dark:text-zinc-400">Total Days</p>
-                <p className="text-sm font-medium text-zinc-900 dark:text-zinc-100">{leaveRequest?.days || 3} days</p>
+                <p className="text-sm font-medium text-zinc-900 dark:text-zinc-100">{leaveRequest.days ?? 0} day(s)</p>
               </div>
               <div>
                 <p className="text-xs text-zinc-500 dark:text-zinc-400">Start Date</p>
-                <p className="text-sm font-medium text-zinc-900 dark:text-zinc-100">{leaveRequest?.from || '01 Jun'}</p>
+                <p className="text-sm font-medium text-zinc-900 dark:text-zinc-100">{leaveRequest.from || leaveRequest.startDate || '—'}</p>
               </div>
               <div>
                 <p className="text-xs text-zinc-500 dark:text-zinc-400">End Date</p>
-                <p className="text-sm font-medium text-zinc-900 dark:text-zinc-100">{leaveRequest?.to || '03 Jun'}</p>
+                <p className="text-sm font-medium text-zinc-900 dark:text-zinc-100">{leaveRequest.to || leaveRequest.endDate || '—'}</p>
               </div>
               <div className="col-span-2">
                 <p className="text-xs text-zinc-500 dark:text-zinc-400">Reason</p>
-                <p className="text-sm font-medium text-zinc-900 dark:text-zinc-100">{leaveRequest?.reason || 'Personal Work'}</p>
+                <p className="text-sm font-medium text-zinc-900 dark:text-zinc-100">{leaveRequest.reason || '—'}</p>
               </div>
             </div>
           </div>
 
-          {/* Attachments */}
-          <div className="bg-zinc-50 dark:bg-zinc-800 rounded-xl p-5">
-            <h3 className="text-lg font-semibold text-zinc-900 dark:text-zinc-100 mb-4 flex items-center gap-2">
-              <FileText className="h-5 w-5 text-purple-500" />
-              Attachments
-            </h3>
-            <div className="space-y-2">
+          {leaveRequest.attachment && (
+            <div className="bg-zinc-50 dark:bg-zinc-800 rounded-xl p-5">
+              <h3 className="text-lg font-semibold text-zinc-900 dark:text-zinc-100 mb-4 flex items-center gap-2">
+                <FileText className="h-5 w-5 text-purple-500" />
+                Attachment
+              </h3>
               <div className="flex items-center justify-between bg-white dark:bg-zinc-900 p-3 rounded-lg">
-                <div className="flex items-center gap-2">
-                  <FileText className="h-4 w-4 text-zinc-500" />
-                  <span className="text-sm text-zinc-900 dark:text-zinc-100">Medical Certificate.pdf</span>
-                </div>
-                <button className="text-sm text-[#94cb3d] hover:text-[#7ab32e]">View</button>
-              </div>
-              <div className="flex items-center justify-between bg-white dark:bg-zinc-900 p-3 rounded-lg">
-                <div className="flex items-center gap-2">
-                  <FileText className="h-4 w-4 text-zinc-500" />
-                  <span className="text-sm text-zinc-900 dark:text-zinc-100">Supporting Documents.pdf</span>
-                </div>
-                <button className="text-sm text-[#94cb3d] hover:text-[#7ab32e]">View</button>
+                <span className="text-sm text-zinc-900 dark:text-zinc-100 truncate">{leaveRequest.attachment}</span>
+                <a href={leaveRequest.attachment} target="_blank" rel="noreferrer" className="text-sm text-[#94cb3d] hover:text-[#7ab32e]">
+                  View
+                </a>
               </div>
             </div>
-          </div>
+          )}
 
-          {/* Remarks */}
           <div className="bg-zinc-50 dark:bg-zinc-800 rounded-xl p-5">
             <h3 className="text-lg font-semibold text-zinc-900 dark:text-zinc-100 mb-4 flex items-center gap-2">
               <MessageSquare className="h-5 w-5 text-amber-500" />
               Remarks
             </h3>
             <textarea
+              value={remarks}
+              onChange={(e) => setRemarks(e.target.value)}
               placeholder="Add remarks for this leave request..."
               className="w-full px-3 py-2 border border-zinc-300 dark:border-zinc-700 rounded-lg bg-white dark:bg-zinc-900 text-zinc-900 dark:text-zinc-100 focus:ring-2 focus:ring-[#94cb3d] focus:border-transparent min-h-[100px]"
             />
           </div>
 
-          {/* Actions */}
-          <div className="flex gap-3">
-            <button
-              onClick={handleApprove}
-              className="flex-1 flex items-center justify-center gap-2 px-4 py-3 bg-green-500 text-white rounded-lg font-medium hover:bg-green-600 transition-colors"
-            >
-              <Check className="h-5 w-5" />
-              Approve
-            </button>
-            <button
-              onClick={handleReject}
-              className="flex-1 flex items-center justify-center gap-2 px-4 py-3 bg-red-500 text-white rounded-lg font-medium hover:bg-red-600 transition-colors"
-            >
-              <XCircle className="h-5 w-5" />
-              Reject
-            </button>
-            <button
-              onClick={handleRequestInfo}
-              className="flex-1 flex items-center justify-center gap-2 px-4 py-3 border border-zinc-300 dark:border-zinc-700 text-zinc-700 dark:text-zinc-300 rounded-lg font-medium hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-colors"
-            >
-              <MessageSquare className="h-5 w-5" />
-              Request Info
-            </button>
-          </div>
+          {leaveRequest.status === 'pending' && (
+            <div className="flex gap-3">
+              <button
+                onClick={handleApprove}
+                disabled={submitting}
+                className="flex-1 flex items-center justify-center gap-2 px-4 py-3 bg-green-500 text-white rounded-lg font-medium hover:bg-green-600 transition-colors disabled:opacity-50"
+              >
+                <Check className="h-5 w-5" />
+                Approve
+              </button>
+              <button
+                onClick={handleReject}
+                disabled={submitting}
+                className="flex-1 flex items-center justify-center gap-2 px-4 py-3 bg-red-500 text-white rounded-lg font-medium hover:bg-red-600 transition-colors disabled:opacity-50"
+              >
+                <XCircle className="h-5 w-5" />
+                Reject
+              </button>
+            </div>
+          )}
         </div>
       </div>
     </div>

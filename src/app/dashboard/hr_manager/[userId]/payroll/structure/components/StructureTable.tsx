@@ -135,7 +135,13 @@ export default function StructureTable({
             </tr>
           </thead>
           <tbody className="divide-y divide-zinc-200 dark:divide-zinc-800">
-            {paginatedStructures.map((structure) => (
+            {paginatedStructures.length === 0 ? (
+              <tr>
+                <td colSpan={9} className="px-4 py-10 text-center text-sm text-zinc-500 dark:text-zinc-400">
+                  No salary structures found.
+                </td>
+              </tr>
+            ) : paginatedStructures.map((structure) => (
               <tr key={structure.id} className="hover:bg-zinc-50 dark:hover:bg-zinc-800/50 transition-colors">
                 <td className="px-4 py-3">
                   <span className="text-sm font-medium text-zinc-900 dark:text-zinc-100">{structure.structureName}</span>
@@ -219,7 +225,7 @@ export default function StructureTable({
             <option value={100}>100</option>
           </select>
           <span className="ml-2">
-            {startIndex + 1}-{Math.min(endIndex, sortedStructures.length)} of {sortedStructures.length}
+            {sortedStructures.length === 0 ? 0 : startIndex + 1}-{Math.min(endIndex, sortedStructures.length)} of {sortedStructures.length}
           </span>
         </div>
 

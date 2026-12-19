@@ -19,7 +19,7 @@ export default function Select({ label, error, options, className, ...props }: S
       )}
       <select
         className={cn(
-          'w-full rounded-sm border bg-white dark:bg-zinc-900 px-3 py-2.5 text-sm text-zinc-900 dark:text-zinc-50 focus:outline-none focus:ring-2 focus:ring-[#94cb3d]/50 transition-colors appearance-none',
+          'w-full rounded-sm border bg-white dark:bg-zinc-900 px-3 py-2.5 text-sm text-zinc-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-[#94cb3d]/50 transition-colors',
           error
             ? 'border-red-300 focus:border-red-500 dark:border-red-700'
             : 'border-zinc-300 focus:border-[#94cb3d] dark:border-zinc-700 dark:focus:border-[#94cb3d]',

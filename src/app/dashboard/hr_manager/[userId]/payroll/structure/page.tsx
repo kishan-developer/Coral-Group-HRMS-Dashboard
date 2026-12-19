@@ -1,10 +1,25 @@
 'use client';
 
-import { useState } from 'react';
-import { Plus, Download, Settings } from 'lucide-react';
+import { useState, useEffect, useMemo } from 'react';
+import { Plus, Download } from 'lucide-react';
 import StructureSummaryWidgets from './components/StructureSummaryWidgets';
 import StructureFilters from './components/StructureFilters';
 import StructureTable from './components/StructureTable';
+import axiosInstance from '@/lib/axiosInstance';
+
+interface SalaryStructureItem {
+  id: string;
+  structureName: string;
+  structureCode: string;
+  salaryCycle: 'monthly' | 'weekly';
+  earningsComponents: number;
+  deductionComponents: number;
+  totalCTC: number;
+  assignedEmployees: number;
+  status: 'active' | 'inactive';
+  effectiveFrom: string;
+  department?: string;
+}
 
 export default function Page() {
   const [searchTerm, setSearchTerm] = useState('');
@@ -12,82 +27,59 @@ export default function Page() {
   const [designation, setDesignation] = useState('');
   const [salaryType, setSalaryType] = useState('');
   const [activeStatus, setActiveStatus] = useState('');
+  const [structures, setStructures] = useState<SalaryStructureItem[]>([]);
+  const [loading, setLoading] = useState(true);
 
-  // Mock salary structures
-  const mockStructures = [
-    {
-      id: '1',
-      structureName: 'IT Staff Structure',
-      structureCode: 'IT-001',
-      salaryCycle: 'monthly' as const,
-      earningsComponents: 6,
-      deductionComponents: 4,
-      totalCTC: 600000,
-      assignedEmployees: 45,
-      status: 'active' as const,
-      effectiveFrom: '2024-01-01',
-    },
-    {
-      id: '2',
-      structureName: 'HR Management Structure',
-      structureCode: 'HR-001',
-      salaryCycle: 'monthly' as const,
-      earningsComponents: 7,
-      deductionComponents: 5,
-      totalCTC: 900000,
-      assignedEmployees: 12,
-      status: 'active' as const,
-      effectiveFrom: '2024-01-01',
-    },
-    {
-      id: '3',
-      structureName: 'Sales Executive Structure',
-      structureCode: 'SALES-001',
-      salaryCycle: 'monthly' as const,
-      earningsComponents: 5,
-      deductionComponents: 3,
-      totalCTC: 450000,
-      assignedEmployees: 68,
-      status: 'active' as const,
-      effectiveFrom: '2024-01-01',
-    },
-    {
-      id: '4',
-      structureName: 'Contract Worker Structure',
-      structureCode: 'CON-001',
-      salaryCycle: 'monthly' as const,
-      earningsComponents: 4,
-      deductionComponents: 2,
-      totalCTC: 300000,
-      assignedEmployees: 85,
-      status: 'active' as const,
-      effectiveFrom: '2024-02-01',
-    },
-    {
-      id: '5',
-      structureName: 'Executive Management Structure',
-      structureCode: 'EXEC-001',
-      salaryCycle: 'monthly' as const,
-      earningsComponents: 8,
-      deductionComponents: 6,
-      totalCTC: 1800000,
-      assignedEmployees: 15,
-      status: 'active' as const,
-      effectiveFrom: '2024-01-01',
-    },
-    {
-      id: '6',
-      structureName: 'Old IT Structure (Deprecated)',
-      structureCode: 'IT-OLD-001',
-      salaryCycle: 'monthly' as const,
-      earningsComponents: 4,
-      deductionComponents: 3,
-      totalCTC: 350000,
-      assignedEmployees: 0,
-      status: 'inactive' as const,
-      effectiveFrom: '2023-01-01',
-    },
-  ];
+  const fetchStructures = async () => {
+    try {
+      setLoading(true);
+      const { data } = await axiosInstance.get('/payroll/salary/components');
+      const raw = Array.isArray(data?.data) ? data.data : [];
+      const mapped: SalaryStructureItem[] = raw.map((item: any, idx: number) => ({
+        id: item._id || item.id || String(idx),
+        structureName: item.structureName || item.name || '',
+        structureCode: item.structureCode || item.code || '',
+        salaryCycle: item.salaryCycle === 'weekly' ? 'weekly' : 'monthly',
+        earningsComponents: Number(item.earningsComponents || item.earnings?.length || 0),
+        deductionComponents: Number(item.deductionComponents || item.deductions?.length || 0),
+        totalCTC: Number(item.totalCTC || item.ctc || 0),
+        assignedEmployees: Number(item.assignedEmployees || 0),
+        status: item.status === 'inactive' ? 'inactive' : 'active',
+        effectiveFrom: item.effectiveFrom ? String(item.effectiveFrom).split('T')[0] : '',
+        department: item.department || '',
+      }));
+      setStructures(mapped);
+    } catch (error) {
+      console.error('Error loading salary structures:', error);
+      setStructures([]);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    fetchStructures();
+  }, []);
+
+  const filteredStructures = useMemo(() => {
+    return structures.filter((s) => {
+      const q = searchTerm.toLowerCase();
+      const matchesSearch =
+        !q ||
+        s.structureName.toLowerCase().includes(q) ||
+        s.structureCode.toLowerCase().includes(q);
+      const matchesDept = !department || (s.department && s.department.toLowerCase().includes(department.toLowerCase()));
+      const matchesType = !salaryType || s.salaryCycle === salaryType;
+      const matchesStatus = !activeStatus || s.status === activeStatus;
+      return matchesSearch && matchesDept && matchesType && matchesStatus;
+    });
+  }, [structures, searchTerm, department, salaryType, activeStatus]);
+
+  const totalStructures = structures.length;
+  const activeStructures = structures.filter((s) => s.status === 'active').length;
+  const assignedEmployees = structures.reduce((acc, s) => acc + s.assignedEmployees, 0);
+  const nowMonth = new Date().toISOString().slice(0, 7);
+  const updatedThisMonth = structures.filter((s) => s.effectiveFrom.startsWith(nowMonth)).length;
 
   const handleClearFilters = () => {
     setSearchTerm('');
@@ -97,42 +89,12 @@ export default function Page() {
     setActiveStatus('');
   };
 
-  const handleView = (id: string) => {
-    alert(`View structure ${id}`);
-  };
-
-  const handleEdit = (id: string) => {
-    alert(`Edit structure ${id}`);
-  };
-
-  const handleAssign = (id: string) => {
-    alert(`Assign structure ${id} to employees`);
-  };
-
-  const handleDuplicate = (id: string) => {
-    alert(`Duplicate structure ${id}`);
-  };
-
-  const handleDelete = (id: string) => {
-    if (confirm('Are you sure you want to delete this structure?')) {
-      alert(`Structure ${id} deleted`);
+  const handleExport = async () => {
+    try {
+      await axiosInstance.get('/payroll/export');
+    } catch (error) {
+      console.error('Error exporting salary structures:', error);
     }
-  };
-
-  const handleAddStructure = () => {
-    alert('Opening create structure form...');
-  };
-
-  const handleBulkAssign = () => {
-    alert('Opening bulk assign dialog...');
-  };
-
-  const handleExport = () => {
-    alert('Exporting structure list...');
-  };
-
-  const handleComponentSettings = () => {
-    alert('Opening payroll component settings...');
   };
 
   return (
@@ -145,13 +107,6 @@ export default function Page() {
         </div>
         <div className="flex items-center gap-3">
           <button
-            onClick={handleBulkAssign}
-            className="flex items-center gap-2 px-4 py-2 border border-zinc-300 dark:border-zinc-700 rounded-lg text-sm text-zinc-700 dark:text-zinc-300 hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-colors"
-          >
-            <Plus className="h-4 w-4" />
-            Bulk Assign
-          </button>
-          <button
             onClick={handleExport}
             className="flex items-center gap-2 px-4 py-2 border border-zinc-300 dark:border-zinc-700 rounded-lg text-sm text-zinc-700 dark:text-zinc-300 hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-colors"
           >
@@ -159,24 +114,22 @@ export default function Page() {
             Export
           </button>
           <button
-            onClick={handleComponentSettings}
-            className="flex items-center gap-2 px-4 py-2 border border-zinc-300 dark:border-zinc-700 rounded-lg text-sm text-zinc-700 dark:text-zinc-300 hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-colors"
-          >
-            <Settings className="h-4 w-4" />
-            Component Settings
-          </button>
-          <button
-            onClick={handleAddStructure}
+            onClick={fetchStructures}
             className="flex items-center gap-2 px-4 py-2 bg-[#94cb3d] text-white rounded-lg text-sm font-medium hover:bg-[#7ab32e] transition-colors"
           >
             <Plus className="h-4 w-4" />
-            Add Structure
+            Refresh Structures
           </button>
         </div>
       </div>
 
       {/* Structure Summary Widgets */}
-      <StructureSummaryWidgets />
+      <StructureSummaryWidgets
+        totalStructures={totalStructures}
+        activeStructures={activeStructures}
+        assignedEmployees={assignedEmployees}
+        updatedThisMonth={updatedThisMonth}
+      />
 
       {/* Filters */}
       <div className="bg-white dark:bg-zinc-900 rounded-xl border border-zinc-200 dark:border-zinc-800 p-4">
@@ -197,14 +150,18 @@ export default function Page() {
 
       {/* Structure Table */}
       <div className="bg-white dark:bg-zinc-900 rounded-xl border border-zinc-200 dark:border-zinc-800 p-4">
-        <StructureTable
-          structures={mockStructures}
-          onView={handleView}
-          onEdit={handleEdit}
-          onAssign={handleAssign}
-          onDuplicate={handleDuplicate}
-          onDelete={handleDelete}
-        />
+        {loading ? (
+          <div className="py-10 text-center text-sm text-zinc-500">Loading salary structures...</div>
+        ) : (
+          <StructureTable
+            structures={filteredStructures}
+            onView={() => {}}
+            onEdit={() => {}}
+            onAssign={() => {}}
+            onDuplicate={() => {}}
+            onDelete={() => {}}
+          />
+        )}
       </div>
     </div>
   );

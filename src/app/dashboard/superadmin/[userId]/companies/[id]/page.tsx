@@ -2,7 +2,8 @@
 
 import { useState, useEffect } from 'react';
 import { useParams, useRouter } from 'next/navigation';
-import { Building2, Mail, Phone, Globe, MapPin, Calendar, Users, Edit, ArrowLeft, Shield, Key, LogIn } from 'lucide-react';
+import { Building2, Mail, Phone, Globe, MapPin, Calendar, Users, Edit, ArrowLeft, Shield } from 'lucide-react';
+import axiosInstance from '@/lib/axiosInstance';
 
 interface Company {
   id: string;
@@ -42,18 +43,16 @@ export default function CompanyDetailView() {
 
   const fetchCompany = async () => {
     try {
-      const BACKEND_URL = process.env.NEXT_PUBLIC_API_URL || '';
-      const response = await fetch(`${BACKEND_URL}/companies/${id}`, {
-        headers: {
-          'Authorization': `Bearer ${localStorage.getItem('token')}`,
-        },
-      });
-      const data = await response.json();
-      if (data.success) {
+      const response = await axiosInstance.get(`/companies/${id}`);
+      const data = response.data;
+      if (data?.success && data?.data) {
         setCompany(data.data);
+      } else {
+        setCompany(null);
       }
     } catch (error) {
       console.error('Error fetching company:', error);
+      setCompany(null);
     } finally {
       setLoading(false);
     }
@@ -332,16 +331,18 @@ export default function CompanyDetailView() {
       {/* Quick Actions */}
       <div className="bg-white dark:bg-zinc-800 rounded-lg border border-zinc-200 dark:border-zinc-700 p-6">
         <h2 className="text-lg font-semibold text-zinc-900 dark:text-zinc-50 mb-4">Quick Actions</h2>
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-          <button className="flex items-center gap-3 p-4 border border-zinc-300 dark:border-zinc-600 rounded-lg hover:bg-zinc-50 dark:hover:bg-zinc-700 transition-colors">
-            <Key className="h-5 w-5 text-zinc-600 dark:text-zinc-400" />
-            <span className="text-sm font-medium text-zinc-900 dark:text-zinc-50">Reset Admin Password</span>
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+          <button
+            onClick={() => router.push(`/dashboard/superadmin/${params.userId}/companies/${id}/edit`)}
+            className="flex items-center gap-3 p-4 border border-zinc-300 dark:border-zinc-600 rounded-lg hover:bg-zinc-50 dark:hover:bg-zinc-700 transition-colors"
+          >
+            <Edit className="h-5 w-5 text-zinc-600 dark:text-zinc-400" />
+            <span className="text-sm font-medium text-zinc-900 dark:text-zinc-50">Edit Company Details</span>
           </button>
-          <button className="flex items-center gap-3 p-4 border border-zinc-300 dark:border-zinc-600 rounded-lg hover:bg-zinc-50 dark:hover:bg-zinc-700 transition-colors">
-            <LogIn className="h-5 w-5 text-zinc-600 dark:text-zinc-400" />
-            <span className="text-sm font-medium text-zinc-900 dark:text-zinc-50">Login as Company Admin</span>
-          </button>
-          <button className="flex items-center gap-3 p-4 border border-zinc-300 dark:border-zinc-600 rounded-lg hover:bg-zinc-50 dark:hover:bg-zinc-700 transition-colors">
+          <button
+            onClick={() => router.push(`/dashboard/superadmin/${params.userId}/users`)}
+            className="flex items-center gap-3 p-4 border border-zinc-300 dark:border-zinc-600 rounded-lg hover:bg-zinc-50 dark:hover:bg-zinc-700 transition-colors"
+          >
             <Building2 className="h-5 w-5 text-zinc-600 dark:text-zinc-400" />
             <span className="text-sm font-medium text-zinc-900 dark:text-zinc-50">View Company Users</span>
           </button>

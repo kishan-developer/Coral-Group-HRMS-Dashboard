@@ -1,167 +1,178 @@
 'use client';
 
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useCallback } from 'react';
+import { useParams } from 'next/navigation';
 import {
   Plus,
   Search,
   CheckCircle2,
-  Clock,
   AlertCircle,
   X,
   FileText,
-  User,
-  Check,
-  ArrowUpRight,
-  Filter,
 } from 'lucide-react';
 import { Card, CardContent } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import { getToken } from '@/lib/auth';
+import axiosInstance from '@/lib/axiosInstance';
+import { useAppSelector } from '@/store/hooks';
 
 interface Ticket {
-  _id?: string;
-  id?: string;
+  _id: string;
+  id: string;
   ticketId?: string;
-  title?: string;
-  subject?: string;
+  title: string;
+  description?: string;
   category: 'Technical' | 'HR' | 'Payroll' | 'IT' | 'General';
   priority: 'Low' | 'Medium' | 'High' | 'Urgent';
-  status: 'Open' | 'In Progress' | 'Pending' | 'Resolved' | 'Closed';
+  status: 'Open' | 'In Progress' | 'Resolved' | 'Closed';
   assignedTo?: string;
   createdBy: string;
   createdAt: string;
 }
 
 export default function SupportTicketsPage() {
-  const BACKEND_URL = (process.env.NEXT_PUBLIC_API_URL || '').replace(/\/api\/v1\/?$/, '');
+  const params = useParams();
+  const { user } = useAppSelector((state) => state.auth);
+
   const [tickets, setTickets] = useState<Ticket[]>([]);
   const [loading, setLoading] = useState(true);
   const [searchQuery, setSearchQuery] = useState('');
   const [statusFilter, setStatusFilter] = useState<string>('All');
   const [showCreateModal, setShowCreateModal] = useState(false);
+  const [submitting, setSubmitting] = useState(false);
   const [toast, setToast] = useState<{ message: string; type: 'success' | 'error' } | null>(null);
 
   const [modalData, setModalData] = useState({
     title: '',
     description: '',
-    category: 'Technical',
-    priority: 'Medium',
-    createdBy: 'bhardwajk852@gmail.com',
+    category: 'Technical' as Ticket['category'],
+    priority: 'Medium' as Ticket['priority'],
   });
 
-  useEffect(() => {
-    fetchTickets();
-  }, []);
-
-  const fetchTickets = async () => {
-    setLoading(true);
-    try {
-      const token = getToken();
-      const response = await fetch(`${BACKEND_URL}/api/v1/support/tickets`, {
-        headers: { Authorization: `Bearer ${token}` },
-      });
-      const data = await response.json();
-      if (data.success && Array.isArray(data.data) && data.data.length > 0) {
-        setTickets(
-          data.data.map((item: any) => ({
-            _id: item._id,
-            id: item._id || item.ticketId,
-            ticketId: item.ticketId,
-            title: item.title || item.subject,
-            category: item.category || 'General',
-            priority: item.priority || 'Medium',
-            status: item.status || 'Open',
-            assignedTo: item.assignedTo?.firstName ? `${item.assignedTo.firstName} ${item.assignedTo.lastName}` : 'Unassigned',
-            createdBy: item.createdBy?.firstName ? `${item.createdBy.firstName} ${item.createdBy.lastName}` : item.createdBy || 'User',
-            createdAt: item.createdAt ? new Date(item.createdAt).toLocaleDateString() : 'Today',
-          }))
-        );
-      } else {
-        setTickets([
-          { id: 'TKT-001', title: 'Login authentication issue', category: 'Technical', priority: 'High', status: 'Open', assignedTo: 'John Doe', createdBy: 'Alice Smith', createdAt: '2026-08-23' },
-          { id: 'TKT-002', title: 'Payroll discrepancy query', category: 'Payroll', priority: 'Medium', status: 'In Progress', assignedTo: 'Jane Smith', createdBy: 'Bob Johnson', createdAt: '2026-08-23' },
-          { id: 'TKT-003', title: 'Leave balance not updating', category: 'HR', priority: 'High', status: 'Open', assignedTo: 'Mike Wilson', createdBy: 'Charlie Brown', createdAt: '2026-08-22' },
-          { id: 'TKT-004', title: 'Mobile app crash on iOS', category: 'Technical', priority: 'Urgent', status: 'In Progress', assignedTo: 'Sarah Davis', createdBy: 'Diana Prince', createdAt: '2026-08-21' },
-          { id: 'TKT-005', title: 'Document upload failed', category: 'IT', priority: 'Low', status: 'Resolved', assignedTo: 'Tom Hardy', createdBy: 'Eva Green', createdAt: '2026-08-20' },
-        ]);
+  const getCurrentUserId = useCallback((): string => {
+    const paramId = typeof params?.userId === 'string' ? params.userId : '';
+    if (paramId) return paramId;
+    if (user?.id) return user.id;
+    if (typeof window !== 'undefined') {
+      try {
+        const stored = localStorage.getItem('user');
+        if (stored) {
+          const parsed = JSON.parse(stored);
+          return parsed.id || parsed._id || parsed.email || '';
+        }
+      } catch {
+        return '';
       }
-    } catch (error) {
-      console.error('Failed to fetch tickets:', error);
-    } finally {
-      setLoading(false);
     }
-  };
+    return '';
+  }, [params?.userId, user?.id]);
 
   const showToast = (message: string, type: 'success' | 'error') => {
     setToast({ message, type });
     setTimeout(() => setToast(null), 3000);
   };
 
+  const fetchTickets = useCallback(async () => {
+    setLoading(true);
+    try {
+      const response = await axiosInstance.get('/support/tickets');
+      const data = response.data;
+      if (data?.success && Array.isArray(data.data)) {
+        setTickets(
+          data.data.map((item: any) => ({
+            _id: item._id,
+            id: item._id || item.ticketId,
+            ticketId: item.ticketId,
+            title: item.title || item.subject || '',
+            description: item.description,
+            category: item.category || 'General',
+            priority: item.priority || 'Medium',
+            status: item.status || 'Open',
+            assignedTo: item.assignedTo?.firstName
+              ? `${item.assignedTo.firstName} ${item.assignedTo.lastName || ''}`.trim()
+              : typeof item.assignedTo === 'string' && item.assignedTo
+              ? item.assignedTo
+              : 'Unassigned',
+            createdBy: item.createdBy?.firstName
+              ? `${item.createdBy.firstName} ${item.createdBy.lastName || ''}`.trim()
+              : typeof item.createdBy === 'string' && item.createdBy
+              ? item.createdBy
+              : '—',
+            createdAt: item.createdAt ? new Date(item.createdAt).toLocaleDateString() : '—',
+          }))
+        );
+      } else {
+        setTickets([]);
+      }
+    } catch (error) {
+      console.error('Failed to fetch tickets:', error);
+      setTickets([]);
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    fetchTickets();
+  }, [fetchTickets]);
+
   const handleStatusChange = async (ticket: Ticket, newStatus: Ticket['status']) => {
     try {
-      const token = getToken();
-      if (ticket._id) {
-        await fetch(`${BACKEND_URL}/api/v1/support/tickets/${ticket._id}`, {
-          method: 'PUT',
-          headers: {
-            'Content-Type': 'application/json',
-            Authorization: `Bearer ${token}`,
-          },
-          body: JSON.stringify({ status: newStatus }),
-        });
+      const response = await axiosInstance.put(`/support/tickets/${ticket._id}`, {
+        status: newStatus,
+      });
+      if (response.data?.success) {
+        setTickets((prev) =>
+          prev.map((t) => (t._id === ticket._id ? { ...t, status: newStatus } : t))
+        );
+        showToast(`Ticket status updated to "${newStatus}"`, 'success');
+      } else {
+        showToast(response.data?.message || 'Failed to update ticket status', 'error');
       }
-    } catch (e) {
-      console.error(e);
+    } catch (error: any) {
+      console.error('Failed to update ticket status:', error);
+      showToast(
+        error?.response?.data?.error?.message ||
+          error?.response?.data?.message ||
+          'Failed to update ticket status',
+        'error'
+      );
     }
-
-    setTickets((prev) =>
-      prev.map((t) => (t.id === ticket.id || t._id === ticket._id ? { ...t, status: newStatus } : t))
-    );
-    showToast(`Ticket status updated to "${newStatus}"`, 'success');
   };
 
   const handleCreateTicket = async (e: React.FormEvent) => {
     e.preventDefault();
+    setSubmitting(true);
     try {
-      const token = getToken();
-      const response = await fetch(`${BACKEND_URL}/api/v1/support/tickets`, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${token}`,
-        },
-        body: JSON.stringify(modalData),
+      const response = await axiosInstance.post('/support/tickets', {
+        ...modalData,
+        createdBy: getCurrentUserId(),
       });
-      const data = await response.json();
-      if (response.ok && data.success) {
+      if (response.data?.success) {
         showToast('Ticket created successfully!', 'success');
-        fetchTickets();
         setShowCreateModal(false);
-        setModalData({ title: '', description: '', category: 'Technical', priority: 'Medium', createdBy: 'bhardwajk852@gmail.com' });
+        setModalData({ title: '', description: '', category: 'Technical', priority: 'Medium' });
+        await fetchTickets();
       } else {
-        const newT: Ticket = {
-          id: `TKT-${Math.floor(100 + Math.random() * 900)}`,
-          title: modalData.title,
-          category: modalData.category as any,
-          priority: modalData.priority as any,
-          status: 'Open',
-          createdBy: modalData.createdBy,
-          createdAt: new Date().toISOString().split('T')[0],
-        };
-        setTickets([newT, ...tickets]);
-        setShowCreateModal(false);
-        showToast('Ticket logged successfully!', 'success');
+        showToast(response.data?.message || 'Failed to create ticket', 'error');
       }
-    } catch (error) {
+    } catch (error: any) {
       console.error('Failed to create ticket:', error);
+      showToast(
+        error?.response?.data?.error?.message ||
+          error?.response?.data?.message ||
+          'Failed to create ticket',
+        'error'
+      );
+    } finally {
+      setSubmitting(false);
     }
   };
 
   const filteredTickets = tickets.filter((t) => {
-    const titleText = t.title || t.subject || '';
-    const idText = t._id || t.id || t.ticketId || '';
+    const titleText = t.title || '';
+    const idText = t.ticketId || t._id || '';
     const matchesSearch =
       titleText.toLowerCase().includes(searchQuery.toLowerCase()) ||
       idText.toLowerCase().includes(searchQuery.toLowerCase()) ||
@@ -179,7 +190,11 @@ export default function SupportTicketsPage() {
             toast.type === 'success' ? 'bg-[#94cb3d]' : 'bg-red-600'
           }`}
         >
-          <CheckCircle2 className="h-4 w-4" />
+          {toast.type === 'success' ? (
+            <CheckCircle2 className="h-4 w-4" />
+          ) : (
+            <AlertCircle className="h-4 w-4" />
+          )}
           <span>{toast.message}</span>
         </div>
       )}
@@ -209,7 +224,7 @@ export default function SupportTicketsPage() {
 
       {/* Category Tabs */}
       <div className="flex items-center gap-2 overflow-x-auto pb-2 scrollbar-none">
-        {['All', 'Open', 'In Progress', 'Pending', 'Resolved', 'Closed'].map((st) => {
+        {['All', 'Open', 'In Progress', 'Resolved', 'Closed'].map((st) => {
           const isActive = statusFilter === st;
           const count = st === 'All' ? tickets.length : tickets.filter((t) => t.status === st).length;
           return (
@@ -278,12 +293,12 @@ export default function SupportTicketsPage() {
                 </thead>
                 <tbody className="divide-y divide-zinc-200 dark:divide-zinc-800">
                   {filteredTickets.map((t) => (
-                    <tr key={t.id || t._id} className="hover:bg-zinc-50/60 dark:hover:bg-zinc-950/40 transition-colors">
+                    <tr key={t._id} className="hover:bg-zinc-50/60 dark:hover:bg-zinc-950/40 transition-colors">
                       <td className="px-4 py-3.5 text-xs font-mono font-bold text-[#94cb3d]">
-                        {t.ticketId || t.id || t._id?.substring(0, 8)}
+                        {t.ticketId || t._id?.substring(0, 8)}
                       </td>
                       <td className="px-4 py-3.5 text-xs font-semibold text-zinc-900 dark:text-zinc-50">
-                        {t.title || t.subject}
+                        {t.title}
                       </td>
                       <td className="px-4 py-3.5">
                         <Badge variant="secondary" className="text-[10px]">
@@ -327,7 +342,7 @@ export default function SupportTicketsPage() {
                       </td>
                       <td className="px-4 py-3.5 text-right whitespace-nowrap">
                         <div className="flex items-center justify-end gap-1.5">
-                          {t.status !== 'Resolved' && (
+                          {t.status !== 'Resolved' && t.status !== 'Closed' && (
                             <button
                               onClick={() => handleStatusChange(t, 'Resolved')}
                               className="h-7 px-2.5 rounded-md bg-emerald-500/10 text-emerald-600 hover:bg-emerald-500 hover:text-white text-[11px] font-semibold transition-colors cursor-pointer"
@@ -398,7 +413,7 @@ export default function SupportTicketsPage() {
                 </label>
                 <select
                   value={modalData.category}
-                  onChange={(e) => setModalData({ ...modalData, category: e.target.value as any })}
+                  onChange={(e) => setModalData({ ...modalData, category: e.target.value as Ticket['category'] })}
                   className="w-full px-3 py-2 rounded-lg border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-800 text-xs font-medium text-zinc-900 dark:text-zinc-50"
                 >
                   <option value="Technical">Technical</option>
@@ -415,7 +430,7 @@ export default function SupportTicketsPage() {
                 </label>
                 <select
                   value={modalData.priority}
-                  onChange={(e) => setModalData({ ...modalData, priority: e.target.value as any })}
+                  onChange={(e) => setModalData({ ...modalData, priority: e.target.value as Ticket['priority'] })}
                   className="w-full px-3 py-2 rounded-lg border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-800 text-xs font-medium text-zinc-900 dark:text-zinc-50"
                 >
                   <option value="Low">Low</option>
@@ -429,8 +444,8 @@ export default function SupportTicketsPage() {
                 <Button type="button" variant="outline" size="sm" onClick={() => setShowCreateModal(false)}>
                   Cancel
                 </Button>
-                <Button type="submit" size="sm" className="bg-[#94cb3d] text-white">
-                  Log Ticket
+                <Button type="submit" size="sm" disabled={submitting} className="bg-[#94cb3d] text-white">
+                  {submitting ? 'Logging...' : 'Log Ticket'}
                 </Button>
               </div>
             </form>

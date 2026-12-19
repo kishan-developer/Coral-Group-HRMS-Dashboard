@@ -394,7 +394,7 @@ export default function AddEmployeePage() {
                   required
                   value={formData.firstName}
                   onChange={handleChange}
-                  placeholder="Rahul"
+                  placeholder="First name"
                   className="w-full px-3 py-2.5 text-xs rounded-xl border border-zinc-300 dark:border-zinc-700 bg-zinc-50 dark:bg-zinc-950 text-zinc-900 dark:text-zinc-100 focus:outline-none focus:border-[#94cb3d]"
                 />
               </div>

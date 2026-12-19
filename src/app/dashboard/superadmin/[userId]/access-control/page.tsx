@@ -2,8 +2,7 @@
 
 import { useState, useEffect } from 'react';
 import { useParams, useRouter } from 'next/navigation';
-import { getToken } from '@/lib/auth';
-import { API_BASE_URL } from '@/lib/constants';
+import axiosInstance from '@/lib/axiosInstance';
 
 interface Role {
   _id: string;
@@ -26,53 +25,10 @@ interface User {
   };
 }
 
-interface Page {
-  _id: string;
-  pageName: string;
-  route: string;
-  category?: string;
-}
-
-interface Permission {
-  _id: string;
-  module: string;
-  action: string;
-  category: 'page' | 'action' | 'api' | 'special';
-}
-
-interface RolePermission {
-  roleId: string;
-  pageIds: string[];
-  permissionIds: string[];
-}
-
-interface UserPermissionOverride {
-  userId: string;
-  grantedPermissionIds: string[];
-  revokedPermissionIds: string[];
-}
-
-const DEFAULT_ROLES: Role[] = [
-  { _id: 'role-superadmin', name: 'Super Admin', code: 'superadmin', userCount: 1 },
-  { _id: 'role-hr', name: 'HR Manager', code: 'hr_manager', userCount: 2 },
-  { _id: 'role-accounts', name: 'Accounts Manager', code: 'accounts', userCount: 1 },
-  { _id: 'role-support', name: 'Support Staff', code: 'support', userCount: 1 },
-  { _id: 'role-employee', name: 'Employee', code: 'employee', userCount: 4 },
-];
-
 export default function AccessControlPage() {
   const params = useParams();
   const router = useRouter();
   const userId = params.userId as string;
-
-  const getApiUrl = (path: string) => {
-    const envUrl = process.env.NEXT_PUBLIC_API_URL || '';
-    let base = envUrl.trim().replace(/\/+$/, '');
-    if (!base.endsWith('/api/v1')) {
-      base = base.endsWith('/api') ? `${base}/v1` : `${base}/api/v1`;
-    }
-    return `${base}/${path.replace(/^\/+/, '')}`;
-  };
 
   const [roles, setRoles] = useState<Role[]>([]);
   const [selectedRole, setSelectedRole] = useState<Role | null>(null);
@@ -83,24 +39,19 @@ export default function AccessControlPage() {
   useEffect(() => {
     const fetchRoles = async () => {
       try {
-        const token = getToken();
-        const response = await fetch(getApiUrl('access-control/ui/roles-with-counts'), {
-          headers: {
-            'Authorization': `Bearer ${token}`,
-          },
-        });
-        const data = await response.json();
-        if (data.success && Array.isArray(data.data) && data.data.length > 0) {
+        const response = await axiosInstance.get('/access-control/ui/roles-with-counts');
+        const data = response.data;
+        if (data?.success && Array.isArray(data.data) && data.data.length > 0) {
           setRoles(data.data);
           setSelectedRole(data.data[0]);
         } else {
-          setRoles(DEFAULT_ROLES);
-          setSelectedRole(DEFAULT_ROLES[0]);
+          setRoles([]);
+          setSelectedRole(null);
         }
       } catch (error) {
         console.error('Error fetching roles:', error);
-        setRoles(DEFAULT_ROLES);
-        setSelectedRole(DEFAULT_ROLES[0]);
+        setRoles([]);
+        setSelectedRole(null);
       } finally {
         setLoading(false);
       }
@@ -111,38 +62,36 @@ export default function AccessControlPage() {
 
   // Fetch users when role is selected
   useEffect(() => {
-    if (selectedRole) {
-      const fetchUsers = async () => {
-        try {
-          const token = getToken();
-          const response = await fetch(getApiUrl(`access-control/ui/users-by-role/${selectedRole.code}`), {
-            headers: {
-              'Authorization': `Bearer ${token}`,
-            },
-          });
-          const data = await response.json();
-          if (data.success && Array.isArray(data.data) && data.data.length > 0) {
-            setUsers(data.data);
-          } else {
-            // Fallback query main users endpoint by role
-            const fallbackRes = await fetch(getApiUrl(`users?role=${selectedRole.code}`), {
-              headers: { 'Authorization': `Bearer ${token}` },
-            });
-            const fallbackData = await fallbackRes.json();
-            const list = Array.isArray(fallbackData.data?.users)
-              ? fallbackData.data.users
-              : Array.isArray(fallbackData.data)
-              ? fallbackData.data
-              : [];
-            setUsers(list);
-          }
-        } catch (error) {
-          console.error('Error fetching users:', error);
-        }
-      };
-
-      fetchUsers();
+    if (!selectedRole) {
+      setUsers([]);
+      return;
     }
+
+    const fetchUsers = async () => {
+      try {
+        const response = await axiosInstance.get(`/access-control/ui/users-by-role/${selectedRole.code}`);
+        const data = response.data;
+        if (data?.success && Array.isArray(data.data)) {
+          setUsers(data.data);
+        } else {
+          const fallbackRes = await axiosInstance.get('/users', {
+            params: { role: selectedRole.code },
+          });
+          const fallbackData = fallbackRes.data;
+          const list = Array.isArray(fallbackData?.data?.users)
+            ? fallbackData.data.users
+            : Array.isArray(fallbackData?.data)
+            ? fallbackData.data
+            : [];
+          setUsers(list);
+        }
+      } catch (error) {
+        console.error('Error fetching users:', error);
+        setUsers([]);
+      }
+    };
+
+    fetchUsers();
   }, [selectedRole]);
 
   const handleManagePermissions = (user: User) => {
@@ -177,28 +126,34 @@ export default function AccessControlPage() {
         <h2 className="text-xl font-semibold text-zinc-900 dark:text-zinc-50 mb-4">
           Select Role
         </h2>
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-5 gap-4">
-          {roles.map((role) => (
-            <button
-              key={role._id}
-              onClick={() => setSelectedRole(role)}
-              className={`p-6 rounded-lg border-2 transition-all ${
-                selectedRole?._id === role._id
-                  ? 'border-[#94cb3d] bg-[#94cb3d]/10'
-                  : 'border-zinc-200 dark:border-zinc-700 hover:border-zinc-300 dark:hover:border-zinc-600'
-              }`}
-            >
-              <div className="text-center">
-                <div className="text-lg font-semibold text-zinc-900 dark:text-zinc-50 mb-2">
-                  {role.name}
+        {roles.length === 0 ? (
+          <div className="bg-white dark:bg-zinc-800 rounded-lg border border-zinc-200 dark:border-zinc-700 p-10 text-center text-sm text-zinc-500 dark:text-zinc-400">
+            No roles found
+          </div>
+        ) : (
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-5 gap-4">
+            {roles.map((role) => (
+              <button
+                key={role._id}
+                onClick={() => setSelectedRole(role)}
+                className={`p-6 rounded-lg border-2 transition-all ${
+                  selectedRole?._id === role._id
+                    ? 'border-[#94cb3d] bg-[#94cb3d]/10'
+                    : 'border-zinc-200 dark:border-zinc-700 hover:border-zinc-300 dark:hover:border-zinc-600'
+                }`}
+              >
+                <div className="text-center">
+                  <div className="text-lg font-semibold text-zinc-900 dark:text-zinc-50 mb-2">
+                    {role.name}
+                  </div>
+                  <div className="text-sm text-zinc-600 dark:text-zinc-400">
+                    ({role.userCount} users)
+                  </div>
                 </div>
-                <div className="text-sm text-zinc-600 dark:text-zinc-400">
-                  ({role.userCount} users)
-                </div>
-              </div>
-            </button>
-          ))}
-        </div>
+              </button>
+            ))}
+          </div>
+        )}
       </div>
 
       {/* User List Section */}

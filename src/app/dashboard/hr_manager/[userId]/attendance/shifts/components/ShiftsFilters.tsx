@@ -26,9 +26,11 @@ interface Props {
   onDraftChange: (next: ShiftsFilterState) => void;
   onApply: () => void;
   onReset: () => void;
+  departments?: string[];
 }
 
-export default function ShiftsFilters({ draft, onDraftChange, onApply, onReset }: Props) {
+export default function ShiftsFilters({ draft, onDraftChange, onApply, onReset, departments = [] }: Props) {
+  const departmentOptions = ['All Departments', ...departments.filter((d) => d && d !== 'All Departments')];
   const set = <K extends keyof ShiftsFilterState>(k: K, v: ShiftsFilterState[K]) =>
     onDraftChange({ ...draft, [k]: v });
 
@@ -44,7 +46,7 @@ export default function ShiftsFilters({ draft, onDraftChange, onApply, onReset }
         <div>
           <label className="block text-xs font-medium text-zinc-600 dark:text-zinc-400 mb-1">Department</label>
           <select className={base} value={draft.department} onChange={(e) => set('department', e.target.value)}>
-            {DEPARTMENTS.map((d) => <option key={d}>{d}</option>)}
+            {departmentOptions.map((d) => <option key={d}>{d}</option>)}
           </select>
         </div>
         <div>

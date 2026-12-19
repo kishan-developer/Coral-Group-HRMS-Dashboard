@@ -1,28 +1,40 @@
 'use client';
 
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { PieChart, Pie, Cell, LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, Legend, ResponsiveContainer } from 'recharts';
+import { LeaveRequestItem } from './LeaveRequestsTable';
 
-const pieData = [
-  { name: 'Casual Leave', value: 35, color: '#94cb3d' },
-  { name: 'Sick Leave', value: 25, color: '#3b82f6' },
-  { name: 'Earned Leave', value: 20, color: '#8b5cf6' },
-  { name: 'Maternity Leave', value: 10, color: '#ec4899' },
-  { name: 'Paternity Leave', value: 5, color: '#f59e0b' },
-  { name: 'Unpaid Leave', value: 5, color: '#6b7280' },
-];
+const COLORS = ['#94cb3d', '#3b82f6', '#8b5cf6', '#ec4899', '#f59e0b', '#6b7280'];
 
-const lineData = [
-  { month: 'Jan', requests: 45, approvals: 38, rejections: 7 },
-  { month: 'Feb', requests: 52, approvals: 45, rejections: 7 },
-  { month: 'Mar', requests: 48, approvals: 42, rejections: 6 },
-  { month: 'Apr', requests: 55, approvals: 48, rejections: 7 },
-  { month: 'May', requests: 50, approvals: 43, rejections: 7 },
-  { month: 'Jun', requests: 45, approvals: 40, rejections: 5 },
-];
-
-export default function LeaveStatistics() {
+export default function LeaveStatistics({ leaves = [] }: { leaves?: LeaveRequestItem[] }) {
   const [chartType, setChartType] = useState<'pie' | 'line'>('pie');
+
+  const pieData = useMemo(() => {
+    const byType: Record<string, number> = {};
+    leaves.forEach((l) => {
+      const k = l.leaveType || 'Other';
+      byType[k] = (byType[k] || 0) + 1;
+    });
+    return Object.entries(byType).map(([name, value], idx) => ({
+      name,
+      value,
+      color: COLORS[idx % COLORS.length],
+    }));
+  }, [leaves]);
+
+  const lineData = useMemo(() => {
+    const byMonth: Record<string, { month: string; requests: number; approvals: number; rejections: number }> = {};
+    leaves.forEach((l) => {
+      if (!l.from) return;
+      const d = new Date(l.from);
+      const label = d.toLocaleDateString('en-IN', { month: 'short' });
+      if (!byMonth[label]) byMonth[label] = { month: label, requests: 0, approvals: 0, rejections: 0 };
+      byMonth[label].requests += 1;
+      if (l.status === 'approved') byMonth[label].approvals += 1;
+      if (l.status === 'rejected') byMonth[label].rejections += 1;
+    });
+    return Object.values(byMonth);
+  }, [leaves]);
 
   return (
     <div>
@@ -54,7 +66,11 @@ export default function LeaveStatistics() {
         </div>
       </div>
 
-      {chartType === 'pie' ? (
+      {leaves.length === 0 ? (
+        <div className="h-[300px] flex items-center justify-center text-sm text-zinc-400">
+          No leave statistics available yet.
+        </div>
+      ) : chartType === 'pie' ? (
         <ResponsiveContainer width="100%" height={300}>
           <PieChart>
             <Pie

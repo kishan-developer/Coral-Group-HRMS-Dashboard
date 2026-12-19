@@ -9,7 +9,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Badge } from '@/components/ui/badge';
 import { AvatarPicker } from '@/components/ui/avatar-picker';
-import { getToken } from '@/lib/auth';
+import axiosInstance from '@/lib/axiosInstance';
 
 interface User {
   _id: string;
@@ -33,7 +33,6 @@ export default function UserEdit() {
   const router = useRouter();
   const adminUserId = params.userId as string;
   const userId = params.id as string;
-  const BACKEND_URL = process.env.NEXT_PUBLIC_API_URL || '';
   const [user, setUser] = useState<User | null>(null);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
@@ -49,27 +48,13 @@ export default function UserEdit() {
     avatar: 'executive',
   });
 
-  const getApiUrl = (path: string) => {
-    const envUrl = process.env.NEXT_PUBLIC_API_URL || '';
-    let base = envUrl.trim().replace(/\/+$/, '');
-    if (!base.endsWith('/api/v1')) {
-      base = base.endsWith('/api') ? `${base}/v1` : `${base}/api/v1`;
-    }
-    return `${base}/${path.replace(/^\/+/, '')}`;
-  };
-
   useEffect(() => {
     const fetchUser = async () => {
       try {
-        const token = getToken();
-        const response = await fetch(getApiUrl(`users/${userId}`), {
-          headers: {
-            'Authorization': `Bearer ${token}`,
-          },
-        });
-        const data = await response.json();
-        
-        if (data.success && data.data) {
+        const response = await axiosInstance.get(`/users/${userId}`);
+        const data = response.data;
+
+        if (data?.success && data?.data) {
           setUser(data.data);
           setFormData({
             email: data.data.email || '',
@@ -83,52 +68,44 @@ export default function UserEdit() {
             avatar: data.data.avatar || 'executive',
           });
         } else {
-          console.error('Failed to fetch user:', data.message);
+          setUser(null);
         }
       } catch (error) {
         console.error('Error fetching user:', error);
+        setUser(null);
       } finally {
         setLoading(false);
       }
     };
 
     fetchUser();
-  }, [userId, BACKEND_URL]);
+  }, [userId]);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setSaving(true);
 
     try {
-      const token = getToken();
-      const response = await fetch(getApiUrl(`users/${userId}`), {
-        method: 'PUT',
-        headers: {
-          'Content-Type': 'application/json',
-          'Authorization': `Bearer ${token}`,
-        },
-        body: JSON.stringify({
-          email: formData.email,
-          employeeId: formData.employeeId,
-          role: formData.role,
-          isActive: formData.isActive,
-          firstName: formData.firstName,
-          lastName: formData.lastName,
-          department: formData.department,
-        }),
+      const response = await axiosInstance.put(`/users/${userId}`, {
+        email: formData.email,
+        employeeId: formData.employeeId,
+        role: formData.role,
+        isActive: formData.isActive,
+        firstName: formData.firstName,
+        lastName: formData.lastName,
+        department: formData.department,
       });
 
-      const data = await response.json();
+      const data = response.data;
 
-      if (data.success || response.ok) {
+      if (data?.success) {
         router.push(`/dashboard/superadmin/${adminUserId}/users/${userId}`);
       } else {
-        console.error('Failed to update user:', data.message);
-        alert(data.message || 'Failed to update user');
+        alert(data?.message || 'Failed to update user');
       }
-    } catch (error) {
+    } catch (error: any) {
       console.error('Error updating user:', error);
-      alert('Failed to update user');
+      alert(error?.response?.data?.message || 'Failed to update user');
     } finally {
       setSaving(false);
     }

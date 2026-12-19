@@ -1,7 +1,7 @@
 'use client';
 
-import { Clock, MapPin, Fingerprint, ShieldCheck } from 'lucide-react';
-import { Card, CardContent } from '@/components/ui/card';
+import { MapPin, Fingerprint } from 'lucide-react';
+import { Card } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
 
 export interface CheckinItem {
@@ -17,16 +17,8 @@ interface RecentCheckinsTableProps {
   checkins?: CheckinItem[];
 }
 
-const defaultCheckins: CheckinItem[] = [
-  { id: '1', name: 'Rahul Sharma', time: '09:01 AM', type: 'GPS', status: 'On Time', location: 'Site A - Bandra Kurla Field' },
-  { id: '2', name: 'Priya Patel', time: '09:05 AM', type: 'Biometric', status: 'On Time', location: 'Hotel Blue Front Desk' },
-  { id: '3', name: 'Amit Kumar', time: '09:22 AM', type: 'Biometric', status: 'Late', location: 'Factory 1 Saree Mfg Unit' },
-  { id: '4', name: 'Sneha Gupta', time: '08:55 AM', type: 'Biometric', status: 'On Time', location: 'Corporate HO Main Building' },
-  { id: '5', name: 'Vikram Malhotra', time: '09:18 AM', type: 'GPS', status: 'Late', location: 'Site B - Worli High Street' },
-];
-
 export default function RecentCheckinsTable({ checkins }: RecentCheckinsTableProps) {
-  const checkinsList = checkins && checkins.length > 0 ? checkins : defaultCheckins;
+  const checkinsList = Array.isArray(checkins) ? checkins : [];
 
   return (
     <Card className="rounded-2xl border border-zinc-200/80 dark:border-zinc-800 shadow-sm overflow-hidden font-sans">
@@ -55,46 +47,54 @@ export default function RecentCheckinsTable({ checkins }: RecentCheckinsTablePro
             </tr>
           </thead>
           <tbody className="divide-y divide-zinc-200 dark:divide-zinc-800">
-            {checkinsList.map((c) => (
-              <tr key={c.id} className="hover:bg-zinc-50/60 dark:hover:bg-zinc-950/40 transition-colors">
-                <td className="px-4 py-3.5">
-                  <div className="flex items-center gap-2.5">
-                    <div className="h-7 w-7 rounded-full bg-[#94cb3d]/15 text-[#94cb3d] font-bold text-[10px] flex items-center justify-center">
-                      {c.name[0]?.toUpperCase()}
-                    </div>
-                    <span className="font-bold text-zinc-900 dark:text-zinc-100">{c.name}</span>
-                  </div>
-                </td>
-
-                <td className="px-4 py-3.5 text-zinc-600 dark:text-zinc-400 font-mono text-[11px]">
-                  {c.time}
-                </td>
-
-                <td className="px-4 py-3.5">
-                  <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[10px] font-bold bg-zinc-100 dark:bg-zinc-800 text-zinc-800 dark:text-zinc-200">
-                    {c.type === 'GPS' ? (
-                      <MapPin className="h-3 w-3 text-purple-500" />
-                    ) : (
-                      <Fingerprint className="h-3 w-3 text-emerald-500" />
-                    )}
-                    {c.type}
-                  </span>
-                </td>
-
-                <td className="px-4 py-3.5">
-                  <Badge
-                    variant={c.status === 'On Time' ? 'success' : 'brand'}
-                    className="text-[10px] font-bold"
-                  >
-                    {c.status}
-                  </Badge>
-                </td>
-
-                <td className="px-4 py-3.5 text-zinc-600 dark:text-zinc-400 font-medium">
-                  {c.location}
+            {checkinsList.length === 0 ? (
+              <tr>
+                <td colSpan={5} className="px-4 py-8 text-center text-zinc-400 text-xs font-medium">
+                  No recent punch activity recorded.
                 </td>
               </tr>
-            ))}
+            ) : (
+              checkinsList.map((c) => (
+                <tr key={c.id} className="hover:bg-zinc-50/60 dark:hover:bg-zinc-950/40 transition-colors">
+                  <td className="px-4 py-3.5">
+                    <div className="flex items-center gap-2.5">
+                      <div className="h-7 w-7 rounded-full bg-[#94cb3d]/15 text-[#94cb3d] font-bold text-[10px] flex items-center justify-center">
+                        {c.name[0]?.toUpperCase() || '?'}
+                      </div>
+                      <span className="font-bold text-zinc-900 dark:text-zinc-100">{c.name}</span>
+                    </div>
+                  </td>
+
+                  <td className="px-4 py-3.5 text-zinc-600 dark:text-zinc-400 font-mono text-[11px]">
+                    {c.time}
+                  </td>
+
+                  <td className="px-4 py-3.5">
+                    <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[10px] font-bold bg-zinc-100 dark:bg-zinc-800 text-zinc-800 dark:text-zinc-200">
+                      {c.type === 'GPS' ? (
+                        <MapPin className="h-3 w-3 text-purple-500" />
+                      ) : (
+                        <Fingerprint className="h-3 w-3 text-emerald-500" />
+                      )}
+                      {c.type}
+                    </span>
+                  </td>
+
+                  <td className="px-4 py-3.5">
+                    <Badge
+                      variant={c.status === 'On Time' ? 'success' : 'brand'}
+                      className="text-[10px] font-bold"
+                    >
+                      {c.status}
+                    </Badge>
+                  </td>
+
+                  <td className="px-4 py-3.5 text-zinc-600 dark:text-zinc-400 font-medium">
+                    {c.location}
+                  </td>
+                </tr>
+              ))
+            )}
           </tbody>
         </table>
       </div>

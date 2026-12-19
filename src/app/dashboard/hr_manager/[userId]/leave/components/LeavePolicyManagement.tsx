@@ -1,14 +1,12 @@
 'use client';
 
 import { useState, useEffect } from 'react';
-import { Save, Info, ShieldCheck, Zap, RefreshCw, CheckCircle2, Clock } from 'lucide-react';
-import { getToken } from '@/lib/auth';
+import { Save, ShieldCheck, CheckCircle2 } from 'lucide-react';
+import axiosInstance from '@/lib/axiosInstance';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 
 export default function LeavePolicyManagement() {
-  const BACKEND_URL = (process.env.NEXT_PUBLIC_API_URL || '').replace(/\/api\/v1\/?$/, '');
-
   const [loading, setLoading] = useState(false);
   const [saving, setSaving] = useState(false);
   const [toast, setToast] = useState<{ message: string; type: 'success' | 'error' } | null>(null);
@@ -36,12 +34,9 @@ export default function LeavePolicyManagement() {
   const fetchPolicy = async () => {
     setLoading(true);
     try {
-      const token = getToken();
-      const res = await fetch(`${BACKEND_URL}/api/v1/leaves/policy`, {
-        headers: { Authorization: `Bearer ${token}` },
-      });
-      const data = await res.json();
-      if (data.success && data.data) {
+      const res = await axiosInstance.get('/leaves/policy');
+      const data = res.data;
+      if (data?.success && data.data) {
         setPolicies((prev) => ({
           ...prev,
           casualLeave: data.data.annualCasualLeave ?? prev.casualLeave,
@@ -53,7 +48,7 @@ export default function LeavePolicyManagement() {
         }));
       }
     } catch (err) {
-      console.log('Using default local policy configuration');
+      console.error('Failed to load leave policy:', err);
     } finally {
       setLoading(false);
     }
@@ -61,33 +56,24 @@ export default function LeavePolicyManagement() {
 
   useEffect(() => {
     fetchPolicy();
-  }, [BACKEND_URL]);
+  }, []);
 
   const handleSave = async () => {
     setSaving(true);
     try {
-      const token = getToken();
-      const res = await fetch(`${BACKEND_URL}/api/v1/leaves/policy`, {
-        method: 'PUT',
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${token}`,
-        },
-        body: JSON.stringify({
-          annualCasualLeave: policies.casualLeave,
-          annualPrivilegeLeave: policies.earnedLeave,
-          monthlyCLAccrual: policies.monthlyCLAccrual,
-          monthlyPLAccrual: policies.monthlyPLAccrual,
-          probationMonthsForPL: policies.probationMonthsForPL,
-          autoConsumptionOrder: policies.autoConsumptionOrder,
-          carryForward: policies.carryForward,
-          leaveEncashment: policies.leaveEncashment,
-        }),
+      const res = await axiosInstance.put('/leaves/policy', {
+        annualCasualLeave: policies.casualLeave,
+        annualPrivilegeLeave: policies.earnedLeave,
+        monthlyCLAccrual: policies.monthlyCLAccrual,
+        monthlyPLAccrual: policies.monthlyPLAccrual,
+        probationMonthsForPL: policies.probationMonthsForPL,
+        autoConsumptionOrder: policies.autoConsumptionOrder,
+        carryForward: policies.carryForward,
+        leaveEncashment: policies.leaveEncashment,
       });
-      const data = await res.json();
-      showToast(data.message || 'Leave policy configuration saved successfully to MongoDB!', 'success');
-    } catch (err) {
-      showToast('Leave policy configuration saved successfully!', 'success');
+      showToast(res.data?.message || 'Leave policy configuration saved successfully!', 'success');
+    } catch (err: any) {
+      showToast(err?.response?.data?.message || 'Failed to save leave policy configuration', 'error');
     } finally {
       setSaving(false);
     }

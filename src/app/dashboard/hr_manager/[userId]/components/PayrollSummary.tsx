@@ -1,17 +1,98 @@
 'use client';
 
-import { AlertCircle, CheckCircle, Clock, DollarSign, IndianRupee, ShieldCheck, FileSpreadsheet } from 'lucide-react';
+import { useEffect, useState } from 'react';
+import { AlertCircle, CheckCircle, Clock, IndianRupee } from 'lucide-react';
 import { Card, CardContent } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
-
-const payrollItems = [
-  { label: 'Payroll Completed', value: '92% Processed', icon: CheckCircle, color: 'bg-emerald-50 text-emerald-600 dark:bg-emerald-950/50' },
-  { label: 'Total Overtime Hours', value: '146 hrs OT', icon: Clock, color: 'bg-amber-50 text-amber-600 dark:bg-amber-950/50' },
-  { label: 'Pending Disbursal Queries', value: '4 Tickets', icon: AlertCircle, color: 'bg-red-50 text-red-600 dark:bg-red-950/50' },
-  { label: 'Total Monthly Payout', value: '₹18,40,000', icon: IndianRupee, color: 'bg-blue-50 text-blue-600 dark:bg-blue-950/50' },
-];
+import axiosInstance from '@/lib/axiosInstance';
 
 export default function PayrollSummary() {
+  const [totalPayroll, setTotalPayroll] = useState(0);
+  const [processedPayroll, setProcessedPayroll] = useState(0);
+  const [pendingPayroll, setPendingPayroll] = useState(0);
+  const [overtimeHours, setOvertimeHours] = useState(0);
+  const [baseSalary, setBaseSalary] = useState(0);
+  const [allowances, setAllowances] = useState(0);
+  const [deductions, setDeductions] = useState(0);
+
+  const now = new Date();
+  const cycleLabel = now.toLocaleDateString('en-IN', { month: 'long', year: 'numeric' });
+
+  useEffect(() => {
+    let mounted = true;
+    const loadPayroll = async () => {
+      try {
+        const [payrollRes, otRes] = await Promise.allSettled([
+          axiosInstance.get('/payroll'),
+          axiosInstance.get('/overtime/summary'),
+        ]);
+
+        if (!mounted) return;
+
+        const records =
+          payrollRes.status === 'fulfilled'
+            ? payrollRes.value.data?.data?.payrolls ||
+              payrollRes.value.data?.data?.items ||
+              (Array.isArray(payrollRes.value.data?.data) ? payrollRes.value.data.data : [])
+            : [];
+
+        let sumTotal = 0;
+        let sumBase = 0;
+        let sumAllowances = 0;
+        let sumDeductions = 0;
+        let processedCount = 0;
+        let pendingCount = 0;
+
+        records.forEach((p: any) => {
+          const net = Number(p.netSalary ?? p.totalPayable ?? p.grossSalary ?? 0);
+          sumTotal += net;
+          sumBase += Number(p.basicSalary ?? p.baseSalary ?? 0);
+          sumAllowances += Number(p.allowances ?? p.hra ?? 0);
+          sumDeductions += Number(p.deductions ?? p.totalDeductions ?? 0);
+          const status = String(p.status || '').toLowerCase();
+          if (status === 'paid' || status === 'processed' || status === 'completed') {
+            processedCount += 1;
+          } else {
+            pendingCount += 1;
+          }
+        });
+
+        setTotalPayroll(sumTotal);
+        setBaseSalary(sumBase);
+        setAllowances(sumAllowances);
+        setDeductions(sumDeductions);
+        setProcessedPayroll(processedCount);
+        setPendingPayroll(pendingCount);
+
+        const otData = otRes.status === 'fulfilled' ? otRes.value.data?.data : null;
+        setOvertimeHours(Number(otData?.totalOvertimeHours ?? otData?.totalHours ?? 0));
+      } catch {
+        if (mounted) {
+          setTotalPayroll(0);
+          setProcessedPayroll(0);
+          setPendingPayroll(0);
+          setOvertimeHours(0);
+        }
+      }
+    };
+    loadPayroll();
+    return () => {
+      mounted = false;
+    };
+  }, []);
+
+  const totalRecords = processedPayroll + pendingPayroll;
+  const processedPercent = totalRecords > 0 ? Math.round((processedPayroll / totalRecords) * 100) : 0;
+
+  const fmtInr = (val: number) => `₹${val.toLocaleString('en-IN')}`;
+
+  const payrollItems = [
+    { label: 'Payroll Completed', value: `${processedPercent}% Processed`, icon: CheckCircle, color: 'bg-emerald-50 text-emerald-600 dark:bg-emerald-950/50' },
+    { label: 'Total Overtime Hours', value: `${overtimeHours} hrs OT`, icon: Clock, color: 'bg-amber-50 text-amber-600 dark:bg-amber-950/50' },
+    { label: 'Pending Payrolls', value: `${pendingPayroll} Pending`, icon: AlertCircle, color: 'bg-red-50 text-red-600 dark:bg-red-950/50' },
+    { label: 'Total Monthly Payout', value: fmtInr(totalPayroll), icon: IndianRupee, color: 'bg-blue-50 text-blue-600 dark:bg-blue-950/50' },
+  ];
+
   return (
     <Card className="rounded-2xl border border-zinc-200/80 dark:border-zinc-800 shadow-sm overflow-hidden font-sans">
       <CardContent className="p-6 space-y-6">
@@ -28,7 +109,7 @@ export default function PayrollSummary() {
             </p>
           </div>
           <Badge variant="brand" className="text-[10px] self-start sm:self-auto">
-            Cycle: August 2026
+            Cycle: {cycleLabel}
           </Badge>
         </div>
 
@@ -48,16 +129,16 @@ export default function PayrollSummary() {
 
         <div className="space-y-2">
           <div className="flex items-center justify-between text-xs font-bold">
-            <span className="text-zinc-700 dark:text-zinc-300">August 2026 Disbursal Progress</span>
-            <span className="text-[#94cb3d]">92% Disbursed</span>
+            <span className="text-zinc-700 dark:text-zinc-300">{cycleLabel} Disbursal Progress</span>
+            <span className="text-[#94cb3d]">{processedPercent}% Disbursed</span>
           </div>
           <div className="h-3 w-full rounded-full bg-zinc-100 dark:bg-zinc-800 overflow-hidden p-0.5 border border-zinc-200/50 dark:border-zinc-700">
-            <div className="h-full rounded-full bg-[#94cb3d] transition-all duration-500" style={{ width: '92%' }} />
+            <div className="h-full rounded-full bg-[#94cb3d] transition-all duration-500" style={{ width: `${processedPercent}%` }} />
           </div>
           <div className="flex items-center justify-between text-[11px] text-zinc-500 pt-1">
-            <span>Base Salary: ₹14,50,000</span>
-            <span>Allowances & HRA: ₹3,90,000</span>
-            <span>PF/ESI Deductions: ₹1,85,000</span>
+            <span>Base Salary: {fmtInr(baseSalary)}</span>
+            <span>Allowances & HRA: {fmtInr(allowances)}</span>
+            <span>PF/ESI Deductions: {fmtInr(deductions)}</span>
           </div>
         </div>
       </CardContent>

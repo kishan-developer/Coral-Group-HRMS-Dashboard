@@ -37,9 +37,9 @@ export default function EmployeeLeave() {
     availableCL: 0,
     availablePL: 0,
     availableSL: 0,
-    totalCL: 12,
-    totalPL: 15,
-    totalSL: 8,
+    totalCL: 0,
+    totalPL: 0,
+    totalSL: 0,
     usedCL: 0,
     usedPL: 0,
     usedSL: 0,
@@ -63,10 +63,14 @@ export default function EmployeeLeave() {
       const res = await axiosInstance.get('/leave/my-requests');
       const data = res.data;
       if (data.success) {
-        setLeaves(data.data?.items || data.data || []);
+        const list = data.data?.items || data.data || [];
+        setLeaves(Array.isArray(list) ? list : []);
+      } else {
+        setLeaves([]);
       }
     } catch (error) {
       console.error('Error fetching leaves:', error);
+      setLeaves([]);
     } finally {
       setLoading(false);
     }
@@ -74,26 +78,64 @@ export default function EmployeeLeave() {
 
   const fetchLeaveBalance = async () => {
     try {
-      const res = await axiosInstance.get(`/mobile/leave/balance/${userId}`);
-      const data = res.data;
-      if (data.success && data.data) {
-        const cl = Number(data.data.casualLeave ?? 12);
-        const pl = Number(data.data.earnedLeave ?? 15);
-        const sl = Number(data.data.sickLeave ?? 8);
+      const [balRes, policyRes] = await Promise.allSettled([
+        axiosInstance.get(`/mobile/leave/balance/${userId}`),
+        axiosInstance.get('/leave/policy'),
+      ]);
+
+      const bal =
+        balRes.status === 'fulfilled' && balRes.value.data?.success
+          ? balRes.value.data.data
+          : null;
+      const policy =
+        policyRes.status === 'fulfilled' && policyRes.value.data?.success
+          ? policyRes.value.data.data
+          : null;
+
+      if (bal || policy) {
+        const cl = Number(bal?.casualLeave ?? 0);
+        const pl = Number(bal?.earnedLeave ?? 0);
+        const sl = Number(bal?.sickLeave ?? 0);
+        const totalCL = Number(policy?.casualLeaveDays ?? cl);
+        const totalPL = Number(policy?.earnedLeaveDays ?? pl);
+        const totalSL = Number(policy?.sickLeaveDays ?? sl);
         setLeaveBalance({
           availableCL: cl,
           availablePL: pl,
           availableSL: sl,
-          totalCL: 12,
-          totalPL: 15,
-          totalSL: 8,
-          usedCL: Math.max(0, 12 - cl),
-          usedPL: Math.max(0, 15 - pl),
-          usedSL: Math.max(0, 8 - sl),
+          totalCL,
+          totalPL,
+          totalSL,
+          usedCL: Math.max(0, totalCL - cl),
+          usedPL: Math.max(0, totalPL - pl),
+          usedSL: Math.max(0, totalSL - sl),
+        });
+      } else {
+        setLeaveBalance({
+          availableCL: 0,
+          availablePL: 0,
+          availableSL: 0,
+          totalCL: 0,
+          totalPL: 0,
+          totalSL: 0,
+          usedCL: 0,
+          usedPL: 0,
+          usedSL: 0,
         });
       }
     } catch (error) {
       console.error('Error fetching leave balance from database:', error);
+      setLeaveBalance({
+        availableCL: 0,
+        availablePL: 0,
+        availableSL: 0,
+        totalCL: 0,
+        totalPL: 0,
+        totalSL: 0,
+        usedCL: 0,
+        usedPL: 0,
+        usedSL: 0,
+      });
     }
   };
 

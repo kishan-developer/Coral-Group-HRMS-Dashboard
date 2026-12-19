@@ -1,13 +1,14 @@
 'use client';
 
 import { useState, useEffect } from 'react';
-import { RefreshCw, History, ShieldCheck, Zap, UserCheck, AlertCircle } from 'lucide-react';
-import { getToken } from '@/lib/auth';
+import { RefreshCw, ShieldCheck, Zap } from 'lucide-react';
+import axiosInstance from '@/lib/axiosInstance';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 
 export interface EmployeeBalanceItem {
   id: string;
+  rawEmployeeId: string;
   employee: string;
   employeeId?: string;
   casual: number;
@@ -19,19 +20,10 @@ export interface EmployeeBalanceItem {
 }
 
 export default function EmployeeLeaveBalance() {
-  const BACKEND_URL = (process.env.NEXT_PUBLIC_API_URL || '').replace(/\/api\/v1\/?$/, '');
-
-  const [loading, setLoading] = useState(false);
+  const [loading, setLoading] = useState(true);
   const [accrualRunning, setAccrualRunning] = useState(false);
   const [toast, setToast] = useState<{ message: string; type: 'success' | 'error' } | null>(null);
-
-  const [balances, setBalances] = useState<EmployeeBalanceItem[]>([
-    { id: '1', employee: 'Rahul Sharma', employeeId: 'EMP-1002', casual: 12, earned: 15, used: 4, remaining: 23, probationMonths: 8, probationPassed: true },
-    { id: '2', employee: 'Priya Patel', employeeId: 'EMP-1005', casual: 12, earned: 15, used: 2, remaining: 25, probationMonths: 14, probationPassed: true },
-    { id: '3', employee: 'Sneha Gupta', employeeId: 'EMP-1012', casual: 10, earned: 0, used: 3, remaining: 7, probationMonths: 4, probationPassed: false },
-    { id: '4', employee: 'Vikram Malhotra', employeeId: 'EMP-1018', casual: 12, earned: 15, used: 5, remaining: 22, probationMonths: 11, probationPassed: true },
-    { id: '5', employee: 'Amit Kumar', employeeId: 'EMP-1009', casual: 12, earned: 15, used: 1, remaining: 26, probationMonths: 9, probationPassed: true },
-  ]);
+  const [balances, setBalances] = useState<EmployeeBalanceItem[]>([]);
 
   const showToast = (message: string, type: 'success' | 'error') => {
     setToast({ message, type });
@@ -41,31 +33,40 @@ export default function EmployeeLeaveBalance() {
   const fetchLiveBalances = async () => {
     setLoading(true);
     try {
-      const token = getToken();
-      const res = await fetch(`${BACKEND_URL}/api/v1/leaves/balances`, {
-        headers: { Authorization: `Bearer ${token}` },
+      const res = await axiosInstance.get('/leaves/balances');
+      const rows =
+        res.data?.data?.balances ||
+        (Array.isArray(res.data?.data) ? res.data.data : []);
+      const mapped: EmployeeBalanceItem[] = rows.map((b: any, idx: number) => {
+        const empObj = typeof b.employeeId === 'object' && b.employeeId ? b.employeeId : {};
+        const empName = empObj.firstName
+          ? `${empObj.firstName} ${empObj.lastName || ''}`.trim()
+          : empObj.name || b.employeeName || 'Employee';
+        const tenure = Number(b.monthsServed ?? 0);
+        const casual = Number(b.casualLeave?.total ?? b.casualLeave ?? 0);
+        const earned = Number(b.privilegeLeave?.total ?? b.earnedLeave ?? 0);
+        const used = Number(
+          b.leaveUsedTotal ??
+            (Number(b.casualLeave?.used ?? 0) + Number(b.privilegeLeave?.used ?? 0))
+        );
+        const remaining = Math.max(0, casual + earned - used);
+        return {
+          id: String(b._id || idx),
+          rawEmployeeId: String(empObj._id || b.employeeId || ''),
+          employee: empName,
+          employeeId: empObj.employeeId || '—',
+          casual,
+          earned,
+          used,
+          remaining,
+          probationMonths: tenure,
+          probationPassed: tenure >= 6,
+        };
       });
-      const data = await res.json();
-      if (data.success && Array.isArray(data.data) && data.data.length > 0) {
-        const mapped: EmployeeBalanceItem[] = data.data.map((b: any, idx: number) => {
-          const empName = b.employeeId?.firstName ? `${b.employeeId.firstName} ${b.employeeId.lastName}` : 'Employee Record';
-          const tenure = b.monthsServed ?? 7;
-          return {
-            id: String(b._id || idx + 1),
-            employee: empName,
-            employeeId: b.employeeId?.employeeId || 'EMP-100',
-            casual: b.casualLeave ?? 12,
-            earned: b.earnedLeave ?? 15,
-            used: b.leaveUsedTotal ?? 4,
-            remaining: (b.casualLeave || 12) + (b.earnedLeave || 15) - (b.leaveUsedTotal || 4),
-            probationMonths: tenure,
-            probationPassed: tenure >= 6,
-          };
-        });
-        setBalances(mapped);
-      }
+      setBalances(mapped);
     } catch (err) {
-      console.log('Using local fallback employee leave balances');
+      console.error('Error fetching leave balances:', err);
+      setBalances([]);
     } finally {
       setLoading(false);
     }
@@ -73,65 +74,45 @@ export default function EmployeeLeaveBalance() {
 
   useEffect(() => {
     fetchLiveBalances();
-  }, [BACKEND_URL]);
+  }, []);
 
   const handleRunMonthlyAccrual = async () => {
     setAccrualRunning(true);
     try {
-      const token = getToken();
-      const res = await fetch(`${BACKEND_URL}/api/v1/leaves/admin/run-accrual`, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${token}`,
-        },
-      });
-      const data = await res.json();
+      const res = await axiosInstance.post('/leaves/admin/run-accrual');
       showToast(
-        data.message || 'Monthly CL & PL accrual executed! Enforced 6-month probation gate.',
+        res.data?.message || 'Monthly CL & PL accrual executed.',
         'success'
       );
-      fetchLiveBalances();
-    } catch (err) {
-      showToast('Monthly CL (+1.0) & PL (+1.25) accrual executed! 6-month probation gate enforced.', 'success');
-      setBalances((prev) =>
-        prev.map((b) => ({
-          ...b,
-          casual: b.casual + 1,
-          earned: b.probationPassed ? b.earned + 1.25 : b.earned,
-          remaining: b.remaining + (b.probationPassed ? 2.25 : 1),
-        }))
-      );
+      await fetchLiveBalances();
+    } catch (err: any) {
+      showToast(err?.response?.data?.message || 'Failed to run monthly accrual', 'error');
     } finally {
       setAccrualRunning(false);
     }
   };
 
-  const handleConvertAbsence = async (employeeName: string) => {
-    const daysStr = window.prompt(`Enter absent days to convert for ${employeeName}:`, '1');
+  const handleConvertAbsence = async (item: EmployeeBalanceItem) => {
+    const daysStr = window.prompt(`Enter absent days to convert for ${item.employee}:`, '1');
     if (!daysStr) return;
     const days = Number(daysStr);
+    if (Number.isNaN(days) || days <= 0) return;
 
     try {
-      const token = getToken();
-      await fetch(`${BACKEND_URL}/api/v1/leaves/admin/convert-absence`, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${token}`,
-        },
-        body: JSON.stringify({ employeeId: 'EMP-1002', absentDays: days, convertType: 'AUTO' }),
+      await axiosInstance.post('/leaves/admin/convert-absence', {
+        employeeId: item.rawEmployeeId || item.employeeId,
+        absentDays: days,
+        convertType: 'AUTO',
       });
-      showToast(`Absence of ${days} day(s) for ${employeeName} converted! 1st CL ➔ 2nd PL ➔ 3rd LWP applied.`, 'success');
-      fetchLiveBalances();
-    } catch (err) {
-      showToast(`Absence of ${days} day(s) for ${employeeName} converted! 1st CL ➔ 2nd PL ➔ 3rd LWP applied.`, 'success');
+      showToast(`Absence of ${days} day(s) for ${item.employee} converted.`, 'success');
+      await fetchLiveBalances();
+    } catch (err: any) {
+      showToast(err?.response?.data?.message || 'Failed to convert absence', 'error');
     }
   };
 
   return (
     <div className="space-y-4 font-sans">
-      {/* Toast Notification */}
       {toast && (
         <div
           className={`fixed top-5 right-5 z-50 px-5 py-3.5 rounded-xl shadow-2xl text-white font-medium flex items-center gap-3 border ${
@@ -143,7 +124,6 @@ export default function EmployeeLeaveBalance() {
         </div>
       )}
 
-      {/* Header & Accrual Trigger Controls */}
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 border-b border-zinc-100 dark:border-zinc-800 pb-4">
         <div>
           <h2 className="text-base font-extrabold text-zinc-900 dark:text-zinc-50">
@@ -175,7 +155,6 @@ export default function EmployeeLeaveBalance() {
         </div>
       </div>
 
-      {/* Master Leave Balance Table */}
       <div className="overflow-x-auto border border-zinc-200/80 dark:border-zinc-800 rounded-2xl">
         <table className="w-full text-left font-medium text-xs">
           <thead className="bg-zinc-50/80 dark:bg-zinc-950 border-b border-zinc-200 dark:border-zinc-800 text-[11px] font-bold text-zinc-500 uppercase tracking-wider">
@@ -190,42 +169,56 @@ export default function EmployeeLeaveBalance() {
             </tr>
           </thead>
           <tbody className="divide-y divide-zinc-200 dark:border-zinc-800">
-            {balances.map((b) => (
-              <tr key={b.id} className="hover:bg-zinc-50/60 dark:hover:bg-zinc-950/40 transition-colors">
-                <td className="py-3.5 px-4">
-                  <p className="font-bold text-zinc-900 dark:text-zinc-100">{b.employee}</p>
-                  <p className="text-[10px] text-zinc-500 font-mono">{b.employeeId || 'EMP-100'}</p>
-                </td>
-
-                <td className="py-3.5 px-4">
-                  <Badge
-                    variant={b.probationPassed ? 'success' : 'brand'}
-                    className="text-[10px] font-bold"
-                  >
-                    {b.probationPassed ? '6+ Mo (CL & PL Active)' : '0-6 Mo (CL Only)'}
-                  </Badge>
-                </td>
-
-                <td className="py-3.5 px-4 font-mono font-bold text-zinc-900 dark:text-zinc-100">{b.casual} Days</td>
-                <td className="py-3.5 px-4 font-mono font-bold text-zinc-900 dark:text-zinc-100">{b.earned} Days</td>
-                <td className="py-3.5 px-4 font-mono text-red-600 dark:text-red-400">{b.used} Days</td>
-
-                <td className="py-3.5 px-4 font-mono font-extrabold text-[#94cb3d] text-sm">
-                  {b.remaining} Days
-                </td>
-
-                <td className="py-3.5 px-4 text-right">
-                  <Button
-                    size="sm"
-                    variant="outline"
-                    onClick={() => handleConvertAbsence(b.employee)}
-                    className="rounded-xl text-xs font-bold border-amber-300 dark:border-amber-700 text-amber-700 dark:text-amber-300 hover:bg-amber-50"
-                  >
-                    Convert Absence
-                  </Button>
+            {loading ? (
+              <tr>
+                <td colSpan={7} className="py-10 text-center text-xs text-zinc-400">
+                  Loading leave balances...
                 </td>
               </tr>
-            ))}
+            ) : balances.length === 0 ? (
+              <tr>
+                <td colSpan={7} className="py-10 text-center text-xs text-zinc-400 font-medium">
+                  No employee leave balances recorded yet.
+                </td>
+              </tr>
+            ) : (
+              balances.map((b) => (
+                <tr key={b.id} className="hover:bg-zinc-50/60 dark:hover:bg-zinc-950/40 transition-colors">
+                  <td className="py-3.5 px-4">
+                    <p className="font-bold text-zinc-900 dark:text-zinc-100">{b.employee}</p>
+                    <p className="text-[10px] text-zinc-500 font-mono">{b.employeeId || '—'}</p>
+                  </td>
+
+                  <td className="py-3.5 px-4">
+                    <Badge
+                      variant={b.probationPassed ? 'success' : 'brand'}
+                      className="text-[10px] font-bold"
+                    >
+                      {b.probationPassed ? '6+ Mo (CL & PL Active)' : '0-6 Mo (CL Only)'}
+                    </Badge>
+                  </td>
+
+                  <td className="py-3.5 px-4 font-mono font-bold text-zinc-900 dark:text-zinc-100">{b.casual} Days</td>
+                  <td className="py-3.5 px-4 font-mono font-bold text-zinc-900 dark:text-zinc-100">{b.earned} Days</td>
+                  <td className="py-3.5 px-4 font-mono text-red-600 dark:text-red-400">{b.used} Days</td>
+
+                  <td className="py-3.5 px-4 font-mono font-extrabold text-[#94cb3d] text-sm">
+                    {b.remaining} Days
+                  </td>
+
+                  <td className="py-3.5 px-4 text-right">
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      onClick={() => handleConvertAbsence(b)}
+                      className="rounded-xl text-xs font-bold border-amber-300 dark:border-amber-700 text-amber-700 dark:text-amber-300 hover:bg-amber-50"
+                    >
+                      Convert Absence
+                    </Button>
+                  </td>
+                </tr>
+              ))
+            )}
           </tbody>
         </table>
       </div>

@@ -251,7 +251,7 @@ export default function NotificationsPage({ userId }: NotificationsPageProps) {
             placeholder="Search notifications, subjects, or messages..."
             value={searchTerm}
             onChange={(e) => setSearchTerm(e.target.value)}
-            className="pl-10 rounded-lg text-xs font-medium"
+            className="pl-10 rounded-sm text-xs font-medium text-zinc-900 dark:text-white placeholder:text-zinc-500 dark:placeholder:text-white/70"
           />
         </div>
 
@@ -274,7 +274,7 @@ export default function NotificationsPage({ userId }: NotificationsPageProps) {
       </div>
 
       {/* Notifications Command Table / List */}
-      <Card className="rounded-lg">
+      <Card className="rounded-sm">
         <CardContent className="p-0">
           {loading ? (
             <div className="p-12 text-center text-xs font-medium text-zinc-500">

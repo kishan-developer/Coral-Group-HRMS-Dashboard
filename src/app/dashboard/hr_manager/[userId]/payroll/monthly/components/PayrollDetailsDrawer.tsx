@@ -1,15 +1,21 @@
 'use client';
 
-import { X, User, Building2, DollarSign, FileText, Download } from 'lucide-react';
+import { X, User, DollarSign, FileText, Download } from 'lucide-react';
 
 interface PayrollDetailsDrawerProps {
   payroll: any;
   isOpen: boolean;
   onClose: () => void;
+  onDownloadPayslip?: (payroll: any) => void;
 }
 
-export default function PayrollDetailsDrawer({ payroll, isOpen, onClose }: PayrollDetailsDrawerProps) {
-  if (!isOpen) return null;
+export default function PayrollDetailsDrawer({
+  payroll,
+  isOpen,
+  onClose,
+  onDownloadPayslip,
+}: PayrollDetailsDrawerProps) {
+  if (!isOpen || !payroll) return null;
 
   return (
     <div className="fixed inset-0 z-50 flex justify-end">
@@ -35,15 +41,15 @@ export default function PayrollDetailsDrawer({ payroll, isOpen, onClose }: Payro
             <div className="space-y-3">
               <div>
                 <p className="text-xs text-zinc-500 dark:text-zinc-400">Employee ID</p>
-                <p className="text-sm font-medium text-zinc-900 dark:text-zinc-100">{payroll?.employeeId || 'EMP001'}</p>
+                <p className="text-sm font-medium text-zinc-900 dark:text-zinc-100">{payroll.employeeId || '-'}</p>
               </div>
               <div>
                 <p className="text-xs text-zinc-500 dark:text-zinc-400">Name</p>
-                <p className="text-sm font-medium text-zinc-900 dark:text-zinc-100">{payroll?.employee || 'Rahul Sharma'}</p>
+                <p className="text-sm font-medium text-zinc-900 dark:text-zinc-100">{payroll.employee || '-'}</p>
               </div>
               <div>
                 <p className="text-xs text-zinc-500 dark:text-zinc-400">Department</p>
-                <p className="text-sm font-medium text-zinc-900 dark:text-zinc-100">{payroll?.department || 'Sales'}</p>
+                <p className="text-sm font-medium text-zinc-900 dark:text-zinc-100">{payroll.department || '-'}</p>
               </div>
             </div>
           </div>
@@ -57,20 +63,20 @@ export default function PayrollDetailsDrawer({ payroll, isOpen, onClose }: Payro
             <div className="space-y-3">
               <div className="flex justify-between">
                 <p className="text-sm text-zinc-600 dark:text-zinc-400">Basic Salary</p>
-                <p className="text-sm font-semibold text-zinc-900 dark:text-zinc-100">₹{payroll?.basicSalary?.toLocaleString() || '50,000'}</p>
+                <p className="text-sm font-semibold text-zinc-900 dark:text-zinc-100">₹{Number(payroll.basicSalary || 0).toLocaleString('en-IN')}</p>
               </div>
               <div className="flex justify-between">
                 <p className="text-sm text-zinc-600 dark:text-zinc-400">Allowances</p>
-                <p className="text-sm font-semibold text-zinc-900 dark:text-zinc-100">₹{payroll?.allowances?.toLocaleString() || '15,000'}</p>
+                <p className="text-sm font-semibold text-zinc-900 dark:text-zinc-100">₹{Number(payroll.allowances || 0).toLocaleString('en-IN')}</p>
               </div>
               <div className="flex justify-between">
                 <p className="text-sm text-zinc-600 dark:text-zinc-400">Deductions</p>
-                <p className="text-sm font-semibold text-red-600">₹{payroll?.deductions?.toLocaleString() || '5,000'}</p>
+                <p className="text-sm font-semibold text-red-600">₹{Number(payroll.deductions || 0).toLocaleString('en-IN')}</p>
               </div>
               <div className="border-t border-zinc-200 dark:border-zinc-700 pt-3 mt-3">
                 <div className="flex justify-between">
                   <p className="text-sm font-semibold text-zinc-700 dark:text-zinc-300">Net Pay</p>
-                  <p className="text-lg font-bold text-[#94cb3d]">₹{payroll?.netPay?.toLocaleString() || '60,000'}</p>
+                  <p className="text-lg font-bold text-[#94cb3d]">₹{Number(payroll.netPay || 0).toLocaleString('en-IN')}</p>
                 </div>
               </div>
             </div>
@@ -83,7 +89,7 @@ export default function PayrollDetailsDrawer({ payroll, isOpen, onClose }: Payro
               Payslip
             </h3>
             <button
-              onClick={() => alert('Downloading payslip...')}
+              onClick={() => onDownloadPayslip?.(payroll)}
               className="w-full flex items-center justify-center gap-2 px-4 py-3 bg-[#94cb3d] text-white rounded-lg text-sm font-medium hover:bg-[#7ab32e] transition-colors"
             >
               <Download className="h-4 w-4" />

@@ -2,13 +2,17 @@
 
 import { UserCheck, BarChart } from 'lucide-react';
 
-export default function DesignationMasterReport() {
-  const designations = [
-    { name: 'Manager', department: 'Sales', employees: 5 },
-    { name: 'Senior Executive', department: 'IT', employees: 15 },
-    { name: 'Executive', department: 'HR', employees: 10 },
-  ];
+export interface DesignationMasterRow {
+  name: string;
+  department: string;
+  employees: number;
+}
 
+interface DesignationMasterReportProps {
+  designations?: DesignationMasterRow[];
+}
+
+export default function DesignationMasterReport({ designations = [] }: DesignationMasterReportProps) {
   return (
     <div className="bg-white dark:bg-zinc-900 rounded-xl border border-zinc-200 dark:border-zinc-800 p-6">
       <h2 className="text-lg font-semibold text-zinc-900 dark:text-zinc-100 mb-4 flex items-center gap-2">
@@ -26,13 +30,21 @@ export default function DesignationMasterReport() {
             </tr>
           </thead>
           <tbody>
-            {designations.map((desig, index) => (
-              <tr key={index} className="border-b border-zinc-100 dark:border-zinc-800">
-                <td className="py-2 px-3 text-xs text-zinc-900 dark:text-zinc-100">{desig.name}</td>
-                <td className="py-2 px-3 text-xs text-zinc-600 dark:text-zinc-400">{desig.department}</td>
-                <td className="py-2 px-3 text-xs text-zinc-600 dark:text-zinc-400">{desig.employees}</td>
+            {designations.length === 0 ? (
+              <tr>
+                <td colSpan={3} className="py-6 px-3 text-center text-xs text-zinc-500 dark:text-zinc-400">
+                  No designations found.
+                </td>
               </tr>
-            ))}
+            ) : (
+              designations.map((desig, index) => (
+                <tr key={index} className="border-b border-zinc-100 dark:border-zinc-800">
+                  <td className="py-2 px-3 text-xs text-zinc-900 dark:text-zinc-100">{desig.name}</td>
+                  <td className="py-2 px-3 text-xs text-zinc-600 dark:text-zinc-400">{desig.department}</td>
+                  <td className="py-2 px-3 text-xs text-zinc-600 dark:text-zinc-400">{desig.employees}</td>
+                </tr>
+              ))
+            )}
           </tbody>
         </table>
       </div>

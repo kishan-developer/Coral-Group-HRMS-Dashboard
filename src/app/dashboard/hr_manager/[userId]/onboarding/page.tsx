@@ -21,6 +21,7 @@ import { Card, CardContent } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
+import axiosInstance from '@/lib/axiosInstance';
 
 interface JoiningLink {
   _id: string;
@@ -39,8 +40,8 @@ interface JoiningLink {
 }
 
 export default function OnboardingPage() {
-  const BACKEND_URL = process.env.NEXT_PUBLIC_API_URL || '';
   const [links, setLinks] = useState<JoiningLink[]>([]);
+  const [departments, setDepartments] = useState<Array<{ _id: string; name: string }>>([]);
   const [loading, setLoading] = useState(true);
   const [showModal, setShowModal] = useState(false);
   const [searchTerm, setSearchTerm] = useState('');
@@ -59,17 +60,25 @@ export default function OnboardingPage() {
 
   useEffect(() => {
     fetchLinks();
+    axiosInstance
+      .get('/departments')
+      .then((res) => {
+        const list = res.data?.data?.departments || res.data?.data || [];
+        setDepartments(Array.isArray(list) ? list : []);
+      })
+      .catch(() => setDepartments([]));
   }, []);
 
   const fetchLinks = async () => {
     try {
-      const response = await fetch(`${BACKEND_URL}/api/v1/onboarding/joining-links`);
-      const data = await response.json();
-      if (data.success) {
-        setLinks(data.data.joiningForms || []);
+      const res = await axiosInstance.get('/onboarding/joining-links');
+      const data = res.data;
+      if (data?.success) {
+        setLinks(data.data?.joiningForms || data.data || []);
       }
     } catch (error) {
       console.error('Failed to fetch links:', error);
+      setLinks([]);
     } finally {
       setLoading(false);
     }
@@ -96,28 +105,22 @@ export default function OnboardingPage() {
   const handleDeactivate = async (id: string) => {
     if (!confirm('Are you sure you want to deactivate this joining link?')) return;
     try {
-      const response = await fetch(`${BACKEND_URL}/api/v1/onboarding/joining-links/${id}/deactivate`, {
-        method: 'PUT',
-      });
-      if (response.ok) {
-        fetchLinks();
-        showToast('Joining link deactivated', 'success');
-      }
+      await axiosInstance.put(`/onboarding/joining-links/${id}/deactivate`);
+      fetchLinks();
+      showToast('Joining link deactivated', 'success');
     } catch (error) {
       console.error('Failed to deactivate link:', error);
+      showToast('Failed to deactivate link', 'error');
     }
   };
 
   const handleResendEmail = async (id: string) => {
     try {
-      const response = await fetch(`${BACKEND_URL}/api/v1/onboarding/joining-links/${id}/resend`, {
-        method: 'POST',
-      });
-      if (response.ok) {
-        showToast('Onboarding invitation email sent!', 'success');
-      }
+      await axiosInstance.post(`/onboarding/joining-links/${id}/resend`);
+      showToast('Onboarding invitation email sent!', 'success');
     } catch (error) {
       console.error('Failed to resend email:', error);
+      showToast('Failed to resend invitation email', 'error');
     }
   };
 
@@ -126,27 +129,20 @@ export default function OnboardingPage() {
     setSubmitting(true);
 
     try {
-      const response = await fetch(`${BACKEND_URL}/api/v1/onboarding/joining-links`, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-        },
-        body: JSON.stringify(modalData),
-      });
+      const res = await axiosInstance.post('/onboarding/joining-links', modalData);
+      const data = res.data;
 
-      const data = await response.json();
-
-      if (response.ok && data.success) {
-        setGeneratedLink(data.data.joiningUrl);
+      if (data?.success) {
+        setGeneratedLink(data.data?.joiningUrl || '');
         setShowLinkActions(true);
         fetchLinks();
         showToast('New Joining Link generated!', 'success');
       } else {
-        showToast(data.message || 'Failed to generate link', 'error');
+        showToast(data?.message || 'Failed to generate link', 'error');
       }
-    } catch (error) {
+    } catch (error: any) {
       console.error('Failed to generate link:', error);
-      showToast('Failed to generate link', 'error');
+      showToast(error?.response?.data?.message || 'Failed to generate link', 'error');
     } finally {
       setSubmitting(false);
     }
@@ -433,10 +429,11 @@ export default function OnboardingPage() {
                     className="w-full px-3 py-2 rounded-lg border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-800 text-xs font-medium text-zinc-900 dark:text-zinc-50"
                   >
                     <option value="">Select Department</option>
-                    <option value="IT">IT Infrastructure</option>
-                    <option value="HR">Human Resources</option>
-                    <option value="Finance">Finance & Accounts</option>
-                    <option value="Operations">Operations</option>
+                    {departments.map((dept) => (
+                      <option key={dept._id} value={dept._id}>
+                        {dept.name}
+                      </option>
+                    ))}
                   </select>
                 </div>
 

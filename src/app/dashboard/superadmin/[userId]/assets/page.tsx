@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useMemo, useEffect } from 'react';
+import { useState, useMemo, useEffect, useCallback } from 'react';
 import {
   Package,
   Laptop,
@@ -12,28 +12,18 @@ import {
   Plus,
   Download,
   CheckCircle2,
-  AlertTriangle,
-  Clock,
-  DollarSign,
-  Building2,
   User,
-  Barcode,
   X,
   Zap,
   SlidersHorizontal,
   RefreshCw,
-  Eye,
-  ArrowUpRight,
-  ShieldCheck,
-  TrendingUp,
   ChevronRight,
-  MoreVertical,
-  QrCode,
   HardDrive,
   Info,
 } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
+import axiosInstance from '@/lib/axiosInstance';
 
 export interface Asset {
   id: string;
@@ -53,7 +43,9 @@ export interface Asset {
 
 export default function AssetsPage() {
   const [assets, setAssets] = useState<Asset[]>([]);
+  const [companies, setCompanies] = useState<string[]>([]);
   const [loading, setLoading] = useState(true);
+  const [submitting, setSubmitting] = useState(false);
   const [toast, setToast] = useState<{ message: string; type: 'success' | 'info' | 'warning' } | null>(null);
 
   // Filter States
@@ -69,109 +61,73 @@ export default function AssetsPage() {
 
   // Form State
   const [newAssetName, setNewAssetName] = useState('');
-  const [newAssetCode, setNewAssetCode] = useState(`AST-${Math.floor(1000 + Math.random() * 9000)}`);
+  const [newAssetCode, setNewAssetCode] = useState('');
+  const [newSerialNumber, setNewSerialNumber] = useState('');
   const [newCategory, setNewCategory] = useState<Asset['category']>('Laptop');
-  const [newCompany, setNewCompany] = useState('Acme Enterprise');
-  const [newValue, setNewValue] = useState<number>(1500);
+  const [newCompany, setNewCompany] = useState('');
+  const [newValue, setNewValue] = useState<number>(0);
 
   const showToast = (message: string, type: 'success' | 'info' | 'warning') => {
     setToast({ message, type });
     setTimeout(() => setToast(null), 3500);
   };
 
-  useEffect(() => {
-    const timer = setTimeout(() => {
-      setAssets([
-        {
-          id: '1',
-          name: 'Apple MacBook Pro 16" M3 Max',
-          assetCode: 'AST-1001',
-          serialNumber: 'C02GX991Q05D',
-          category: 'Laptop',
-          company: 'Acme Enterprise',
-          status: 'assigned',
-          assignedTo: 'Kishan Admin',
-          assignedUserEmail: 'admin@acme.com',
-          purchaseDate: '2025-01-15',
-          warrantyExpiry: '2028-01-15',
-          value: 3499,
-          location: 'HQ Floor 4, Desk 42',
-        },
-        {
-          id: '2',
-          name: 'Dell XPS 15 OLED Developer Edition',
-          assetCode: 'AST-1002',
-          serialNumber: 'DL-99120-XPS',
-          category: 'Laptop',
-          company: 'Tech Solutions Ltd',
-          status: 'available',
-          purchaseDate: '2025-02-20',
-          warrantyExpiry: '2027-02-20',
-          value: 2100,
-          location: 'IT Storage Hub B',
-        },
-        {
-          id: '3',
-          name: 'Apple iPhone 15 Pro Max 256GB',
-          assetCode: 'AST-1003',
-          serialNumber: 'DN6FN911K22P',
-          category: 'Mobile',
-          company: 'Tech Solutions Ltd',
-          status: 'assigned',
-          assignedTo: 'Priya Sharma',
-          assignedUserEmail: 'priya@techsolutions.com',
-          purchaseDate: '2024-11-10',
-          warrantyExpiry: '2026-11-10',
-          value: 1199,
-          location: 'Remote Work Unit',
-        },
-        {
-          id: '4',
-          name: 'HP Enterprise LaserJet Color Printer',
-          assetCode: 'AST-1004',
-          serialNumber: 'HP-PRNT-8821',
-          category: 'Office Equipment',
-          company: 'Global Industries',
-          status: 'in_maintenance',
-          purchaseDate: '2023-11-05',
-          warrantyExpiry: '2025-11-05',
-          value: 850,
-          location: 'HQ Floor 2 Print Room',
-        },
-        {
-          id: '5',
-          name: 'Dell PowerEdge R750 Rack Server',
-          assetCode: 'AST-1005',
-          serialNumber: 'DELL-SRV-9900',
-          category: 'Server',
-          company: 'Global Industries',
-          status: 'assigned',
-          assignedTo: 'IT Infrastructure Ops',
-          assignedUserEmail: 'devops@global.com',
-          purchaseDate: '2024-05-12',
-          warrantyExpiry: '2029-05-12',
-          value: 8400,
-          location: 'Data Center Rack 04',
-        },
-        {
-          id: '6',
-          name: 'Herman Miller Ergonomic Task Chair',
-          assetCode: 'AST-1006',
-          serialNumber: 'HM-CHAIR-4421',
-          category: 'Furniture',
-          company: 'Acme Enterprise',
-          status: 'available',
-          purchaseDate: '2024-08-01',
-          warrantyExpiry: '2034-08-01',
-          value: 1400,
-          location: 'Executive Suite Office',
-        },
+  const fetchAssetsAndCompanies = useCallback(async () => {
+    setLoading(true);
+    try {
+      const [assetsRes, companiesRes] = await Promise.allSettled([
+        axiosInstance.get('/assets'),
+        axiosInstance.get('/companies', { params: { limit: 100 } }),
       ]);
-      setLoading(false);
-    }, 400);
 
-    return () => clearTimeout(timer);
-  }, []);
+      if (assetsRes.status === 'fulfilled' && Array.isArray(assetsRes.value.data?.data)) {
+        setAssets(
+          assetsRes.value.data.data.map((a: any) => ({
+            id: String(a._id || a.id),
+            name: a.name || 'Unnamed Asset',
+            assetCode: a.assetCode || a.code || '—',
+            serialNumber: a.serialNumber || '—',
+            category: a.category || a.type || 'Office Equipment',
+            company: a.company || a.companyName || '—',
+            status: a.status || 'available',
+            assignedTo: a.assignedTo,
+            assignedUserEmail: a.assignedUserEmail,
+            purchaseDate: a.purchaseDate ? String(a.purchaseDate).slice(0, 10) : '—',
+            warrantyExpiry: a.warrantyExpiry ? String(a.warrantyExpiry).slice(0, 10) : '—',
+            value: Number(a.value || 0),
+            location: a.location || '—',
+          }))
+        );
+      } else {
+        setAssets([]);
+      }
+
+      if (
+        companiesRes.status === 'fulfilled' &&
+        Array.isArray(companiesRes.value.data?.data?.companies)
+      ) {
+        const names = companiesRes.value.data.data.companies
+          .map((c: any) => c.name)
+          .filter(Boolean);
+        setCompanies(names);
+        if (names.length > 0 && !newCompany) {
+          setNewCompany(names[0]);
+        }
+      } else {
+        setCompanies([]);
+      }
+    } catch (error) {
+      console.error('Error fetching assets:', error);
+      setAssets([]);
+      setCompanies([]);
+    } finally {
+      setLoading(false);
+    }
+  }, [newCompany]);
+
+  useEffect(() => {
+    fetchAssetsAndCompanies();
+  }, [fetchAssetsAndCompanies]);
 
   // Filtered Assets
   const filteredAssets = useMemo(() => {
@@ -199,39 +155,79 @@ export default function AssetsPage() {
   }, [assets, searchTerm, filterCategory, filterStatus, filterCompany, activeTab]);
 
   const totalValue = useMemo(() => {
-    return assets.reduce((sum, a) => sum + a.value, 0);
+    return assets.reduce((sum, a) => sum + (a.value || 0), 0);
   }, [assets]);
 
-  const handleCreateAssetSubmit = (e: React.FormEvent) => {
+  const handleCreateAssetSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!newAssetName.trim()) {
       showToast('Please enter a valid asset name', 'warning');
       return;
     }
 
-    const created: Asset = {
-      id: String(Date.now()),
-      name: newAssetName,
-      assetCode: newAssetCode,
-      serialNumber: `SN-${Math.floor(100000 + Math.random() * 900000)}`,
-      category: newCategory,
-      company: newCompany,
-      status: 'available',
-      purchaseDate: new Date().toISOString().split('T')[0],
-      warrantyExpiry: '2028-01-01',
-      value: newValue,
-      location: 'Central IT Warehouse',
-    };
+    setSubmitting(true);
+    try {
+      const payload = {
+        name: newAssetName.trim(),
+        type: newCategory,
+        category: newCategory,
+        assetCode: newAssetCode.trim() || undefined,
+        serialNumber: newSerialNumber.trim() || newAssetCode.trim() || `SN-${Date.now()}`,
+        company: newCompany || undefined,
+        status: 'available',
+        value: newValue,
+        purchaseDate: new Date().toISOString().split('T')[0],
+      };
 
-    setAssets([created, ...assets]);
-    setShowAddModal(false);
-    setNewAssetName('');
-    setNewAssetCode(`AST-${Math.floor(1000 + Math.random() * 9000)}`);
-    showToast(`Asset "${created.name}" registered into global inventory!`, 'success');
+      const res = await axiosInstance.post('/assets', payload);
+      if (res.data?.success) {
+        setShowAddModal(false);
+        setNewAssetName('');
+        setNewAssetCode('');
+        setNewSerialNumber('');
+        setNewValue(0);
+        showToast(`Asset "${payload.name}" registered successfully!`, 'success');
+        await fetchAssetsAndCompanies();
+      } else {
+        showToast(res.data?.message || 'Failed to register asset', 'warning');
+      }
+    } catch (error: any) {
+      showToast(
+        error?.response?.data?.message || 'Failed to register asset',
+        'warning'
+      );
+    } finally {
+      setSubmitting(false);
+    }
   };
 
   const handleExportCSV = () => {
-    showToast('Exporting enterprise asset ledger to CSV file...', 'success');
+    if (filteredAssets.length === 0) {
+      showToast('No assets available to export', 'warning');
+      return;
+    }
+    const headers = ['Asset Name', 'Code', 'Serial Number', 'Category', 'Company', 'Status', 'Assigned To', 'Valuation', 'Location'];
+    const escape = (v: unknown) => `"${String(v ?? '').replace(/"/g, '""')}"`;
+    const rows = filteredAssets.map((a) => [
+      a.name,
+      a.assetCode,
+      a.serialNumber,
+      a.category,
+      a.company,
+      a.status,
+      a.assignedTo || '',
+      a.value,
+      a.location,
+    ]);
+    const csv = [headers.join(','), ...rows.map((r) => r.map(escape).join(','))].join('\n');
+    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `assets-${new Date().toISOString().slice(0, 10)}.csv`;
+    a.click();
+    URL.revokeObjectURL(url);
+    showToast('Asset ledger exported to CSV', 'success');
   };
 
   const getCategoryIcon = (category: Asset['category']) => {
@@ -282,6 +278,14 @@ export default function AssetsPage() {
         );
     }
   };
+
+  const companyOptions = useMemo(() => {
+    const set = new Set<string>(companies);
+    assets.forEach((a) => {
+      if (a.company && a.company !== '—') set.add(a.company);
+    });
+    return Array.from(set);
+  }, [companies, assets]);
 
   return (
     <div className="space-y-6 font-sans text-zinc-900 dark:text-zinc-100 pb-12">
@@ -382,7 +386,7 @@ export default function AssetsPage() {
               {assets.filter((a) => a.status === 'assigned').length} Allocated
             </h3>
             <span className="text-xs font-semibold text-purple-600 dark:text-purple-400 mt-1 block">
-              Active Employee Licenses
+              Active Employee Allocations
             </span>
           </div>
         </div>
@@ -539,9 +543,11 @@ export default function AssetsPage() {
               className="w-full px-3 py-2 rounded-xl text-xs font-medium border border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-zinc-950 text-zinc-900 dark:text-zinc-100 focus:outline-none focus:ring-2 focus:ring-[#94cb3d]"
             >
               <option value="all">All Companies</option>
-              <option value="Acme Enterprise">Acme Enterprise</option>
-              <option value="Tech Solutions Ltd">Tech Solutions Ltd</option>
-              <option value="Global Industries">Global Industries</option>
+              {companyOptions.map((comp) => (
+                <option key={comp} value={comp}>
+                  {comp}
+                </option>
+              ))}
             </select>
           </div>
         </div>
@@ -589,7 +595,7 @@ export default function AssetsPage() {
                     <td colSpan={8} className="py-12 text-center text-zinc-500 dark:text-zinc-400">
                       <div className="flex flex-col items-center justify-center gap-2">
                         <Info className="h-8 w-8 text-zinc-400" />
-                        <p className="font-semibold">No assets found matching your current filter.</p>
+                        <p className="font-semibold">No asset records found</p>
                       </div>
                     </td>
                   </tr>
@@ -690,7 +696,7 @@ export default function AssetsPage() {
                   required
                   value={newAssetName}
                   onChange={(e) => setNewAssetName(e.target.value)}
-                  placeholder="e.g. Apple MacBook Pro 14 M3 Pro"
+                  placeholder="Enter asset name"
                   className="w-full px-3.5 py-2.5 rounded-xl border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-800 text-zinc-900 dark:text-zinc-100 focus:ring-2 focus:ring-[#94cb3d] focus:outline-none"
                 />
               </div>
@@ -702,13 +708,29 @@ export default function AssetsPage() {
                   </label>
                   <input
                     type="text"
-                    required
                     value={newAssetCode}
                     onChange={(e) => setNewAssetCode(e.target.value)}
+                    placeholder="e.g. AST-1001"
                     className="w-full px-3.5 py-2.5 rounded-xl border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-800 text-zinc-900 dark:text-zinc-100 font-mono focus:ring-2 focus:ring-[#94cb3d] focus:outline-none"
                   />
                 </div>
 
+                <div>
+                  <label className="block text-zinc-700 dark:text-zinc-300 font-semibold mb-1.5">
+                    Serial Number *
+                  </label>
+                  <input
+                    type="text"
+                    required
+                    value={newSerialNumber}
+                    onChange={(e) => setNewSerialNumber(e.target.value)}
+                    placeholder="Enter serial number"
+                    className="w-full px-3.5 py-2.5 rounded-xl border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-800 text-zinc-900 dark:text-zinc-100 font-mono focus:ring-2 focus:ring-[#94cb3d] focus:outline-none"
+                  />
+                </div>
+              </div>
+
+              <div className="grid grid-cols-2 gap-4">
                 <div>
                   <label className="block text-zinc-700 dark:text-zinc-300 font-semibold mb-1.5">
                     Category
@@ -723,23 +745,6 @@ export default function AssetsPage() {
                     <option value="Office Equipment">Office Equipment</option>
                     <option value="Server">Server</option>
                     <option value="Furniture">Furniture</option>
-                  </select>
-                </div>
-              </div>
-
-              <div className="grid grid-cols-2 gap-4">
-                <div>
-                  <label className="block text-zinc-700 dark:text-zinc-300 font-semibold mb-1.5">
-                    Assigned Organization
-                  </label>
-                  <select
-                    value={newCompany}
-                    onChange={(e) => setNewCompany(e.target.value)}
-                    className="w-full px-3.5 py-2.5 rounded-xl border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-800 text-zinc-900 dark:text-zinc-100 focus:ring-2 focus:ring-[#94cb3d] focus:outline-none"
-                  >
-                    <option value="Acme Enterprise">Acme Enterprise</option>
-                    <option value="Tech Solutions Ltd">Tech Solutions Ltd</option>
-                    <option value="Global Industries">Global Industries</option>
                   </select>
                 </div>
 
@@ -757,6 +762,24 @@ export default function AssetsPage() {
                 </div>
               </div>
 
+              <div>
+                <label className="block text-zinc-700 dark:text-zinc-300 font-semibold mb-1.5">
+                  Assigned Organization
+                </label>
+                <select
+                  value={newCompany}
+                  onChange={(e) => setNewCompany(e.target.value)}
+                  className="w-full px-3.5 py-2.5 rounded-xl border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-800 text-zinc-900 dark:text-zinc-100 focus:ring-2 focus:ring-[#94cb3d] focus:outline-none"
+                >
+                  <option value="">Select organization</option>
+                  {companyOptions.map((comp) => (
+                    <option key={comp} value={comp}>
+                      {comp}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
               <div className="flex items-center justify-end gap-2 pt-2 border-t border-zinc-100 dark:border-zinc-800">
                 <Button
                   type="button"
@@ -768,9 +791,10 @@ export default function AssetsPage() {
                 </Button>
                 <Button
                   type="submit"
+                  disabled={submitting}
                   className="bg-[#94cb3d] text-zinc-950 hover:bg-[#83b733] font-bold rounded-xl text-xs px-5 shadow-md shadow-[#94cb3d]/20"
                 >
-                  Save & Add Asset
+                  {submitting ? 'Saving...' : 'Save & Add Asset'}
                 </Button>
               </div>
             </form>
@@ -789,7 +813,9 @@ export default function AssetsPage() {
                   <h3 className="text-sm font-bold text-zinc-900 dark:text-zinc-100">
                     {selectedAsset.name}
                   </h3>
-                  <p className="text-[11px] font-mono text-zinc-400">Tag: {selectedAsset.assetCode} • Serial: {selectedAsset.serialNumber}</p>
+                  <p className="text-[11px] font-mono text-zinc-400">
+                    Tag: {selectedAsset.assetCode} • Serial: {selectedAsset.serialNumber}
+                  </p>
                 </div>
               </div>
               <button
@@ -808,11 +834,15 @@ export default function AssetsPage() {
                 </div>
                 <div>
                   <span className="text-zinc-400 text-[10px] uppercase font-bold tracking-wider">Valuation</span>
-                  <p className="text-base font-extrabold text-zinc-900 dark:text-zinc-100 mt-0.5">₹{selectedAsset.value.toLocaleString('en-IN')}</p>
+                  <p className="text-base font-extrabold text-zinc-900 dark:text-zinc-100 mt-0.5">
+                    ₹{selectedAsset.value.toLocaleString('en-IN')}
+                  </p>
                 </div>
                 <div>
                   <span className="text-zinc-400 text-[10px] uppercase font-bold tracking-wider">Assigned Employee</span>
-                  <p className="text-sm font-bold text-zinc-900 dark:text-zinc-100 mt-0.5">{selectedAsset.assignedTo || 'Unassigned Stock'}</p>
+                  <p className="text-sm font-bold text-zinc-900 dark:text-zinc-100 mt-0.5">
+                    {selectedAsset.assignedTo || 'Unassigned Stock'}
+                  </p>
                 </div>
                 <div>
                   <span className="text-zinc-400 text-[10px] uppercase font-bold tracking-wider">Physical Location</span>

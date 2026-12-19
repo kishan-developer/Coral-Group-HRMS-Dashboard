@@ -44,20 +44,41 @@ export default function EmployeePayslipsPage() {
       if (payslipsRes.status === 'fulfilled' && payslipsRes.value.data?.success) {
         const list = payslipsRes.value.data.data;
         setPayslips(Array.isArray(list) ? list : []);
+      } else {
+        setPayslips([]);
       }
 
       if (userRes.status === 'fulfilled' && userRes.value.data?.success) {
         setBaseSalary(Number(userRes.value.data.data?.salary || 0));
+      } else {
+        setBaseSalary(0);
       }
     } catch (error) {
       console.error('Error fetching payslips:', error);
+      setPayslips([]);
+      setBaseSalary(0);
     } finally {
       setLoading(false);
     }
   };
 
-  const handleDownload = (month: string) => {
-    setToast({ message: `Preparing INR Payslip summary for ${month}...` });
+  const handleDownload = (payslip: LivePayslipRecord) => {
+    const lines = [
+      `Payslip Statement — ${payslip.month}`,
+      `Issued Date: ${payslip.issuedDate}`,
+      `Days Present: ${payslip.daysPresent}`,
+      `Hours Logged: ${payslip.totalHours} hrs`,
+      `Base Gross Salary: INR ${Number(payslip.grossSalary || 0).toLocaleString('en-IN')}`,
+      `Net Payout: INR ${payslip.netSalary}`,
+    ].join('\n');
+    const blob = new Blob([lines], { type: 'text/plain;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `payslip-${payslip.month.replace(/\s+/g, '-').toLowerCase()}.txt`;
+    a.click();
+    URL.revokeObjectURL(url);
+    setToast({ message: `Downloaded INR Payslip statement for ${payslip.month}` });
     setTimeout(() => setToast(null), 3000);
   };
 
@@ -172,7 +193,7 @@ export default function EmployeePayslipsPage() {
                       </td>
                       <td className="px-4 py-3.5">
                         <Button
-                          onClick={() => handleDownload(p.month)}
+                          onClick={() => handleDownload(p)}
                           variant="outline"
                           size="sm"
                           className="text-xs border-zinc-200 dark:border-zinc-700 hover:border-[#94cb3d]"

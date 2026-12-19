@@ -17,15 +17,25 @@ interface MonthlyFiltersProps {
   value: MonthlyFilterState;
   onChange: (filters: MonthlyFilterState) => void;
   onClear: () => void;
+  departments?: string[];
+  employees?: string[];
+  shifts?: string[];
 }
 
-const departments = ['All Departments', 'Engineering', 'Sales', 'Marketing', 'HR', 'Finance', 'Operations'];
-const employees = ['All Employees', 'John Doe', 'Jane Smith', 'Mike Johnson', 'Sarah Wilson', 'Tom Brown'];
-const shifts = ['All Shifts', 'Morning (9AM-6PM)', 'Evening (2PM-11PM)', 'Night (10PM-7AM)'];
 const statuses = ['All Status', 'Present', 'Absent', 'Leave', 'Late', 'Early Out'];
 const employmentTypes = ['All Types', 'Full-time', 'Part-time', 'Contract', 'Intern'];
 
-export default function MonthlyFilters({ value, onChange, onClear }: MonthlyFiltersProps) {
+export default function MonthlyFilters({
+  value,
+  onChange,
+  onClear,
+  departments = [],
+  employees = [],
+  shifts = [],
+}: MonthlyFiltersProps) {
+  const departmentOptions = ['All Departments', ...departments.filter((d) => d && d !== 'All Departments')];
+  const employeeOptions = ['All Employees', ...employees.filter((e) => e && e !== 'All Employees')];
+  const shiftOptions = ['All Shifts', ...shifts.filter((s) => s && s !== 'All Shifts')];
   const handleFieldChange = (field: keyof MonthlyFilterState, newValue: string | number) => {
     onChange({ ...value, [field]: newValue });
   };
@@ -82,7 +92,7 @@ export default function MonthlyFilters({ value, onChange, onClear }: MonthlyFilt
             onChange={(e) => handleFieldChange('department', e.target.value)}
             className="w-full px-3 py-2 text-sm bg-white dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700 rounded-lg text-zinc-900 dark:text-zinc-50 focus:outline-none focus:ring-2 focus:ring-[#94cb3d]/50"
           >
-            {departments.map((dept) => (
+            {departmentOptions.map((dept) => (
               <option key={dept} value={dept}>
                 {dept}
               </option>
@@ -100,7 +110,7 @@ export default function MonthlyFilters({ value, onChange, onClear }: MonthlyFilt
             onChange={(e) => handleFieldChange('employee', e.target.value)}
             className="w-full px-3 py-2 text-sm bg-white dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700 rounded-lg text-zinc-900 dark:text-zinc-50 focus:outline-none focus:ring-2 focus:ring-[#94cb3d]/50"
           >
-            {employees.map((emp) => (
+            {employeeOptions.map((emp) => (
               <option key={emp} value={emp}>
                 {emp}
               </option>
@@ -118,7 +128,7 @@ export default function MonthlyFilters({ value, onChange, onClear }: MonthlyFilt
             onChange={(e) => handleFieldChange('shift', e.target.value)}
             className="w-full px-3 py-2 text-sm bg-white dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700 rounded-lg text-zinc-900 dark:text-zinc-50 focus:outline-none focus:ring-2 focus:ring-[#94cb3d]/50"
           >
-            {shifts.map((shift) => (
+            {shiftOptions.map((shift) => (
               <option key={shift} value={shift}>
                 {shift}
               </option>

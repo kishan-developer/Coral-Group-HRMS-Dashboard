@@ -2,22 +2,35 @@
 
 import { History } from 'lucide-react';
 
-export default function MasterDataAuditReport() {
-  const auditLogs = [
-    { module: 'Department', action: 'Created', user: 'Admin', date: 'Today' },
-    { module: 'Shift', action: 'Updated', user: 'HR', date: 'Today' },
-    { module: 'Leave Type', action: 'Deleted', user: 'Admin', date: 'Yesterday' },
-    { module: 'Designation', action: 'Activated', user: 'HR Manager', date: 'Yesterday' },
-  ];
+export interface MasterAuditRow {
+  module: string;
+  action: string;
+  user: string;
+  date: string;
+}
 
+interface MasterDataAuditReportProps {
+  auditLogs?: MasterAuditRow[];
+}
+
+export default function MasterDataAuditReport({ auditLogs = [] }: MasterDataAuditReportProps) {
   const getActionColor = (action: string) => {
-    switch (action) {
-      case 'Created': return 'bg-green-100 text-green-700';
-      case 'Updated': return 'bg-blue-100 text-blue-700';
-      case 'Deleted': return 'bg-red-100 text-red-700';
-      case 'Activated': return 'bg-purple-100 text-purple-700';
-      case 'Deactivated': return 'bg-amber-100 text-amber-700';
-      default: return 'bg-zinc-100 text-zinc-700';
+    switch (action.toLowerCase()) {
+      case 'created':
+      case 'create':
+        return 'bg-green-100 text-green-700';
+      case 'updated':
+      case 'update':
+        return 'bg-blue-100 text-blue-700';
+      case 'deleted':
+      case 'delete':
+        return 'bg-red-100 text-red-700';
+      case 'activated':
+        return 'bg-purple-100 text-purple-700';
+      case 'deactivated':
+        return 'bg-amber-100 text-amber-700';
+      default:
+        return 'bg-zinc-100 text-zinc-700';
     }
   };
 
@@ -40,18 +53,26 @@ export default function MasterDataAuditReport() {
             </tr>
           </thead>
           <tbody>
-            {auditLogs.map((log, index) => (
-              <tr key={index} className="border-b border-zinc-100 dark:border-zinc-800">
-                <td className="py-3 px-4 text-sm font-medium text-zinc-900 dark:text-zinc-100">{log.module}</td>
-                <td className="py-3 px-4">
-                  <span className={`inline-flex items-center px-2 py-1 rounded-full text-xs font-semibold ${getActionColor(log.action)}`}>
-                    {log.action}
-                  </span>
+            {auditLogs.length === 0 ? (
+              <tr>
+                <td colSpan={4} className="py-8 px-4 text-center text-sm text-zinc-500 dark:text-zinc-400">
+                  No audit logs available.
                 </td>
-                <td className="py-3 px-4 text-sm text-zinc-600 dark:text-zinc-400">{log.user}</td>
-                <td className="py-3 px-4 text-sm text-zinc-600 dark:text-zinc-400">{log.date}</td>
               </tr>
-            ))}
+            ) : (
+              auditLogs.map((log, index) => (
+                <tr key={index} className="border-b border-zinc-100 dark:border-zinc-800">
+                  <td className="py-3 px-4 text-sm font-medium text-zinc-900 dark:text-zinc-100">{log.module}</td>
+                  <td className="py-3 px-4">
+                    <span className={`inline-flex items-center px-2 py-1 rounded-full text-xs font-semibold ${getActionColor(log.action)}`}>
+                      {log.action}
+                    </span>
+                  </td>
+                  <td className="py-3 px-4 text-sm text-zinc-600 dark:text-zinc-400">{log.user}</td>
+                  <td className="py-3 px-4 text-sm text-zinc-600 dark:text-zinc-400">{log.date}</td>
+                </tr>
+              ))
+            )}
           </tbody>
         </table>
       </div>

@@ -4,17 +4,27 @@ import { useMemo, useState } from 'react';
 import Modal from '@/components/ui/Modal/Modal';
 import Button from '@/components/ui/Button/Button';
 import { Search, Check } from 'lucide-react';
-import { DEPARTMENTS, SAMPLE_EMPLOYEES, Shift } from './shiftsData';
+import { DEPARTMENTS, Shift, ShiftEmployeeOption } from './shiftsData';
 
 interface Props {
   isOpen: boolean;
   onClose: () => void;
   shifts: Shift[];
+  employees?: ShiftEmployeeOption[];
+  departments?: string[];
   onAssign: (payload: { shiftId: string; empIds: string[]; effectiveFrom: string; effectiveTo: string }) => void;
 }
 
-export default function AssignShiftModal({ isOpen, onClose, shifts, onAssign }: Props) {
+export default function AssignShiftModal({
+  isOpen,
+  onClose,
+  shifts,
+  employees: employeesProp = [],
+  departments = [],
+  onAssign,
+}: Props) {
   const activeShifts = shifts.filter((s) => s.status === 'Active');
+  const departmentOptions = ['All Departments', ...departments.filter((d) => d && d !== 'All Departments')];
   const [department, setDepartment] = useState(DEPARTMENTS[0]);
   const [shiftId, setShiftId] = useState(activeShifts[0]?.id ?? '');
   const [from, setFrom] = useState(new Date().toISOString().slice(0, 10));
@@ -23,12 +33,12 @@ export default function AssignShiftModal({ isOpen, onClose, shifts, onAssign }: 
   const [selected, setSelected] = useState<Set<string>>(new Set());
 
   const employees = useMemo(() => {
-    return SAMPLE_EMPLOYEES.filter((e) => {
+    return employeesProp.filter((e) => {
       if (department !== 'All Departments' && e.department !== department) return false;
       if (search && !e.name.toLowerCase().includes(search.toLowerCase()) && !e.id.toLowerCase().includes(search.toLowerCase())) return false;
       return true;
     });
-  }, [department, search]);
+  }, [employeesProp, department, search]);
 
   const toggle = (id: string) => {
     const next = new Set(selected);
@@ -55,7 +65,7 @@ export default function AssignShiftModal({ isOpen, onClose, shifts, onAssign }: 
           <div>
             <label className={labelCls}>Department</label>
             <select value={department} onChange={(e) => setDepartment(e.target.value)} className={base}>
-              {DEPARTMENTS.map((d) => <option key={d}>{d}</option>)}
+              {departmentOptions.map((d) => <option key={d}>{d}</option>)}
             </select>
           </div>
           <div>

@@ -1,8 +1,7 @@
 'use client';
 
-import { Building2, Hotel, Home, Shirt, Briefcase, Users, CheckCircle2, MapPin } from 'lucide-react';
+import { Building2, Hotel, Home, Shirt, Briefcase } from 'lucide-react';
 import { Card, CardContent } from '@/components/ui/card';
-import { Badge } from '@/components/ui/badge';
 
 export interface DepartmentInsightData {
   name: string;
@@ -28,12 +27,17 @@ const getDeptIcon = (name: string) => {
 };
 
 export default function DepartmentInsights({ data }: DepartmentInsightsProps) {
-  const departmentsList = data && data.length > 0 ? data : [
-    { name: 'Real Estate & Infra', total: 5, present: 4, absent: 0, leave: 0, gps: 3, attendanceRate: 80 },
-    { name: 'Hotels & Hospitality', total: 4, present: 3, absent: 1, leave: 0, gps: 1, attendanceRate: 75 },
-    { name: 'Saree Manufacturing', total: 4, present: 3, absent: 0, leave: 1, gps: 0, attendanceRate: 75 },
-    { name: 'Corporate Head Office', total: 5, present: 4, absent: 0, leave: 0, gps: 0, attendanceRate: 80 },
-  ];
+  const departmentsList = Array.isArray(data) ? data : [];
+
+  if (departmentsList.length === 0) {
+    return (
+      <Card className="rounded-2xl border border-zinc-200/80 dark:border-zinc-800 shadow-sm">
+        <CardContent className="p-8 text-center text-xs text-zinc-400 font-medium">
+          No department headcount insights available.
+        </CardContent>
+      </Card>
+    );
+  }
 
   return (
     <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 font-sans">

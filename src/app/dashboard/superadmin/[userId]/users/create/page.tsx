@@ -28,7 +28,7 @@ import {
   KeyRound,
   FileCheck,
 } from 'lucide-react';
-import { getToken } from '@/lib/auth';
+import axiosInstance from '@/lib/axiosInstance';
 
 type UserRole = 'superadmin' | 'hr_manager' | 'accounts' | 'employee' | 'support';
 
@@ -100,7 +100,6 @@ export default function CreateUser() {
   const params = useParams();
   const userId = params.userId as string;
   const router = useRouter();
-  const BACKEND_URL = process.env.NEXT_PUBLIC_API_URL || '';
 
   const [loading, setLoading] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
@@ -124,33 +123,6 @@ export default function CreateUser() {
   const showNotification = (message: string, type: 'success' | 'error') => {
     setToast({ message, type });
     setTimeout(() => setToast(null), 4000);
-  };
-
-  const getApiUrl = (path: string) => {
-    const envUrl = process.env.NEXT_PUBLIC_API_URL || '';
-    let base = envUrl.trim().replace(/\/+$/, '');
-
-    // Normalize base URL so it always points to the /api/v1 root
-    if (!base.endsWith('/api/v1')) {
-      if (base.endsWith('/api')) {
-        base = `${base}/v1`;
-      } else {
-        base = `${base}/api/v1`;
-      }
-    }
-
-    const cleanPath = path.replace(/^\/+/, '');
-    return `${base}/${cleanPath}`;
-  };
-
-  const getAuthToken = () => {
-    if (typeof window === 'undefined') return null;
-    return (
-      getToken() ||
-      localStorage.getItem('token') ||
-      localStorage.getItem('hrms_token') ||
-      sessionStorage.getItem('token')
-    );
   };
 
   const handleGenerateEmployeeId = () => {
@@ -208,15 +180,6 @@ export default function CreateUser() {
     setLoading(true);
 
     try {
-      const token = getAuthToken();
-      const headers: Record<string, string> = {
-        'Content-Type': 'application/json',
-      };
-
-      if (token) {
-        headers['Authorization'] = `Bearer ${token}`;
-      }
-
       const payload = {
         employeeId: formData.employeeId || undefined,
         email: formData.email.trim(),
@@ -228,42 +191,32 @@ export default function CreateUser() {
         designation: formData.designation.trim() || undefined,
       };
 
-      // Try primary authenticated dashboard endpoint first
-      const primaryUrl = getApiUrl('users/dashboard/create');
-      let response = await fetch(primaryUrl, {
-        method: 'POST',
-        headers,
-        body: JSON.stringify(payload),
-      });
+      const response = await axiosInstance.post('/users/dashboard/create', payload);
+      const data = response.data;
 
-      // Fallback to standard users endpoint if 404
-      if (!response.ok && response.status === 404) {
-        const fallbackUrl = getApiUrl('users');
-        response = await fetch(fallbackUrl, {
-          method: 'POST',
-          headers,
-          body: JSON.stringify(payload),
-        });
-      }
-
-      const data = await response.json();
-
-      if (response.ok && (data.success || data.data)) {
+      if (data?.success || data?.data) {
         showNotification('User account created successfully!', 'success');
         setTimeout(() => {
           router.push(`/dashboard/superadmin/${userId}/users`);
         }, 1200);
       } else {
         const errorMsg =
-          data.message ||
-          data.error?.message ||
-          (Array.isArray(data.errors) && data.errors[0]?.msg) ||
+          data?.message ||
+          data?.error?.message ||
+          (Array.isArray(data?.errors) && data.errors[0]?.msg) ||
           'Failed to create user.';
         showNotification(errorMsg, 'error');
       }
     } catch (error: any) {
       console.error('Error creating user:', error);
-      showNotification(error.message || 'An error occurred while connecting to the backend server.', 'error');
+      const data = error?.response?.data;
+      const errorMsg =
+        data?.message ||
+        data?.error?.message ||
+        (Array.isArray(data?.errors) && data.errors[0]?.msg) ||
+        error?.message ||
+        'An error occurred while connecting to the backend server.';
+      showNotification(errorMsg, 'error');
     } finally {
       setLoading(false);
     }

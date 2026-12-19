@@ -180,7 +180,11 @@ export default function LoginPage() {
                   Remember me
                 </label>
                 <Link
-                  href="/auth/reset-password"
+                  href={
+                    email.trim()
+                      ? `/auth/reset-password?email=${encodeURIComponent(email.trim())}`
+                      : '/auth/reset-password'
+                  }
                   className="text-xs font-bold text-[#94cb3d] hover:underline"
                 >
                   Forgot password?

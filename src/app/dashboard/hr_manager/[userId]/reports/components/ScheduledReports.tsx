@@ -2,13 +2,19 @@
 
 import { Calendar, Clock, Mail, Bell } from 'lucide-react';
 
-export default function ScheduledReports() {
-  const scheduledReports = [
-    { report: 'Payroll Summary', frequency: 'Monthly', recipients: 'HR Team', nextRun: '01 Jul 2026' },
-    { report: 'Attendance Report', frequency: 'Weekly', recipients: 'Managers', nextRun: 'Monday' },
-    { report: 'Leave Summary', frequency: 'Monthly', recipients: 'All Managers', nextRun: '01 Jul 2026' },
-  ];
+export interface ScheduledReportRow {
+  report: string;
+  frequency: string;
+  recipients: string;
+  nextRun: string;
+}
 
+interface ScheduledReportsProps {
+  scheduledReports?: ScheduledReportRow[];
+  onAddSchedule?: () => void;
+}
+
+export default function ScheduledReports({ scheduledReports = [], onAddSchedule }: ScheduledReportsProps) {
   return (
     <div className="bg-white dark:bg-zinc-900 rounded-xl border border-zinc-200 dark:border-zinc-800 p-6">
       <div className="flex items-center justify-between mb-4">
@@ -17,7 +23,7 @@ export default function ScheduledReports() {
           Scheduled Reports
         </h2>
         <button
-          onClick={() => alert('Schedule new report...')}
+          onClick={onAddSchedule}
           className="flex items-center gap-2 px-3 py-2 bg-[#94cb3d] text-white rounded-lg text-sm font-medium hover:bg-[#7ab32e] transition-colors"
         >
           <Clock className="h-4 w-4" />
@@ -36,14 +42,22 @@ export default function ScheduledReports() {
             </tr>
           </thead>
           <tbody>
-            {scheduledReports.map((report, index) => (
-              <tr key={index} className="border-b border-zinc-100 dark:border-zinc-800">
-                <td className="py-3 px-4 text-sm font-medium text-zinc-900 dark:text-zinc-100">{report.report}</td>
-                <td className="py-3 px-4 text-sm text-zinc-600 dark:text-zinc-400">{report.frequency}</td>
-                <td className="py-3 px-4 text-sm text-zinc-600 dark:text-zinc-400">{report.recipients}</td>
-                <td className="py-3 px-4 text-sm text-zinc-600 dark:text-zinc-400">{report.nextRun}</td>
+            {scheduledReports.length === 0 ? (
+              <tr>
+                <td colSpan={4} className="py-10 px-4 text-center text-sm text-zinc-500 dark:text-zinc-400">
+                  No scheduled reports configured.
+                </td>
               </tr>
-            ))}
+            ) : (
+              scheduledReports.map((report, index) => (
+                <tr key={index} className="border-b border-zinc-100 dark:border-zinc-800">
+                  <td className="py-3 px-4 text-sm font-medium text-zinc-900 dark:text-zinc-100">{report.report}</td>
+                  <td className="py-3 px-4 text-sm text-zinc-600 dark:text-zinc-400">{report.frequency}</td>
+                  <td className="py-3 px-4 text-sm text-zinc-600 dark:text-zinc-400">{report.recipients}</td>
+                  <td className="py-3 px-4 text-sm text-zinc-600 dark:text-zinc-400">{report.nextRun}</td>
+                </tr>
+              ))
+            )}
           </tbody>
         </table>
       </div>

@@ -1,8 +1,9 @@
 'use client';
 
 import { useState } from 'react';
-import { useRouter } from 'next/navigation';
+import { useParams, useRouter } from 'next/navigation';
 import Link from 'next/link';
+import axiosInstance from '@/lib/axiosInstance';
 
 const AVAILABLE_PERMISSIONS = [
   { category: 'Users', permissions: ['create_user', 'read_user', 'update_user', 'delete_user', 'manage_user_roles'] },
@@ -19,7 +20,14 @@ const AVAILABLE_PERMISSIONS = [
 
 export default function CreateRole() {
   const router = useRouter();
+  const params = useParams();
+  const userId = params.userId as string;
+
   const [loading, setLoading] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [name, setName] = useState('');
+  const [code, setCode] = useState('');
+  const [description, setDescription] = useState('');
   const [selectedPermissions, setSelectedPermissions] = useState<string[]>([]);
 
   const handlePermissionToggle = (permission: string) => {
@@ -42,18 +50,37 @@ export default function CreateRole() {
   const handleSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
     setLoading(true);
+    setError(null);
 
-    setTimeout(() => {
+    try {
+      const res = await axiosInstance.post('/roles', {
+        name: name.trim(),
+        code: code.trim().toLowerCase().replace(/\s+/g, '_'),
+        description: description.trim() || undefined,
+        permissions: selectedPermissions,
+      });
+
+      if (res.data?.success) {
+        router.push(`/dashboard/superadmin/${userId}/roles`);
+      } else {
+        setError(res.data?.error?.message || 'Failed to create role');
+      }
+    } catch (err: any) {
+      setError(
+        err?.response?.data?.error?.message ||
+          err?.response?.data?.message ||
+          'Failed to create role'
+      );
+    } finally {
       setLoading(false);
-      router.push('/dashboard/super-admin/roles');
-    }, 1000);
+    }
   };
 
   return (
     <div className="p-8">
       <div className="mb-8">
         <Link
-          href="/dashboard/super-admin/roles"
+          href={`/dashboard/superadmin/${userId}/roles`}
           className="text-zinc-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-50 flex items-center gap-2"
         >
           <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -71,6 +98,12 @@ export default function CreateRole() {
           Define a new role with specific permissions
         </p>
 
+        {error && (
+          <div className="mb-6 p-4 rounded-lg bg-red-500/10 border border-red-500/30 text-sm text-red-600 dark:text-red-400">
+            {error}
+          </div>
+        )}
+
         <form onSubmit={handleSubmit} className="bg-white dark:bg-zinc-800 rounded-lg border border-zinc-200 dark:border-zinc-700 p-6 space-y-6">
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             <div>
@@ -80,6 +113,8 @@ export default function CreateRole() {
               <input
                 type="text"
                 required
+                value={name}
+                onChange={(e) => setName(e.target.value)}
                 className="w-full px-4 py-2 border border-zinc-300 dark:border-zinc-600 rounded-md bg-white dark:bg-zinc-700 text-zinc-900 dark:text-zinc-50 focus:outline-none focus:ring-2 focus:ring-[#94cb3d]"
                 placeholder="e.g., HR Manager"
               />
@@ -92,6 +127,8 @@ export default function CreateRole() {
               <input
                 type="text"
                 required
+                value={code}
+                onChange={(e) => setCode(e.target.value)}
                 className="w-full px-4 py-2 border border-zinc-300 dark:border-zinc-600 rounded-md bg-white dark:bg-zinc-700 text-zinc-900 dark:text-zinc-50 focus:outline-none focus:ring-2 focus:ring-[#94cb3d]"
                 placeholder="e.g., hr_manager"
               />
@@ -103,6 +140,8 @@ export default function CreateRole() {
               </label>
               <textarea
                 rows={3}
+                value={description}
+                onChange={(e) => setDescription(e.target.value)}
                 className="w-full px-4 py-2 border border-zinc-300 dark:border-zinc-600 rounded-md bg-white dark:bg-zinc-700 text-zinc-900 dark:text-zinc-50 focus:outline-none focus:ring-2 focus:ring-[#94cb3d]"
                 placeholder="Describe the role's purpose"
               />
@@ -162,7 +201,7 @@ export default function CreateRole() {
             </span>
             <div className="flex gap-4">
               <Link
-                href="/dashboard/super-admin/roles"
+                href={`/dashboard/superadmin/${userId}/roles`}
                 className="px-6 py-2 border border-zinc-300 dark:border-zinc-600 rounded-md text-zinc-700 dark:text-zinc-300 hover:bg-zinc-50 dark:hover:bg-zinc-700 transition-colors"
               >
                 Cancel

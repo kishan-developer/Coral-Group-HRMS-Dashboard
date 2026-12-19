@@ -29,6 +29,13 @@ interface DashboardStats {
   activeCompanies: number;
 }
 
+interface RecentActivity {
+  id: string;
+  title: string;
+  action: string;
+  time: string;
+}
+
 export default function SuperAdminDashboard() {
   const params = useParams();
   const router = useRouter();
@@ -41,26 +48,125 @@ export default function SuperAdminDashboard() {
     pendingApprovals: 0,
     supportTickets: 0,
     payrollProcessed: 0,
-    systemHealth: 'Healthy',
+    systemHealth: 'Operational',
     activeCompanies: 0,
   });
 
+  const [recentActivities, setRecentActivities] = useState<RecentActivity[]>([]);
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
-    const fetchStats = async () => {
+    const fetchDashboardData = async () => {
       try {
-        const response = await axiosInstance.get('/super-admin/dashboard/stats');
-        if (response.data?.success && response.data?.data) {
-          setStats((prev) => ({ ...prev, ...response.data.data }));
+        const [
+          companyStatsRes,
+          usersRes,
+          leaveApprovalsRes,
+          ticketsRes,
+          payrollRes,
+          logsRes,
+        ] = await Promise.allSettled([
+          axiosInstance.get('/companies/stats'),
+          axiosInstance.get('/users', { params: { limit: 100 } }),
+          axiosInstance.get('/leaves/approvals'),
+          axiosInstance.get('/support/tickets'),
+          axiosInstance.get('/payroll/summary'),
+          axiosInstance.get('/access-control/logs', { params: { limit: 6 } }),
+        ]);
+
+        let totalCompanies = 0;
+        let activeCompanies = 0;
+        if (companyStatsRes.status === 'fulfilled' && companyStatsRes.value.data?.success) {
+          const d = companyStatsRes.value.data.data || {};
+          totalCompanies = Number(d.totalCompanies || 0);
+          activeCompanies = Number(d.activeCompanies || 0);
+        }
+
+        let totalEmployees = 0;
+        let activeUsers = 0;
+        if (usersRes.status === 'fulfilled') {
+          const payload = usersRes.value.data;
+          const userList = Array.isArray(payload?.data?.users)
+            ? payload.data.users
+            : Array.isArray(payload?.data)
+            ? payload.data
+            : [];
+          totalEmployees = Number(payload?.data?.pagination?.total ?? userList.length);
+          activeUsers = userList.filter((u: any) => u.isActive !== false).length;
+        }
+
+        let pendingApprovals = 0;
+        if (leaveApprovalsRes.status === 'fulfilled') {
+          const list = Array.isArray(leaveApprovalsRes.value.data?.data)
+            ? leaveApprovalsRes.value.data.data
+            : [];
+          pendingApprovals = list.filter(
+            (l: any) => !l.status || String(l.status).toLowerCase() === 'pending'
+          ).length;
+        }
+
+        let supportTickets = 0;
+        if (ticketsRes.status === 'fulfilled') {
+          const list = Array.isArray(ticketsRes.value.data?.data)
+            ? ticketsRes.value.data.data
+            : Array.isArray(ticketsRes.value.data?.data?.tickets)
+            ? ticketsRes.value.data.data.tickets
+            : [];
+          supportTickets = list.filter(
+            (t: any) => String(t.status || '').toLowerCase() !== 'closed' && String(t.status || '').toLowerCase() !== 'resolved'
+          ).length;
+        }
+
+        let payrollProcessed = 0;
+        if (payrollRes.status === 'fulfilled' && payrollRes.value.data?.data) {
+          const pd = payrollRes.value.data.data;
+          payrollProcessed = Number(pd.processedPayroll ?? pd.processedCount ?? pd.paidCount ?? 0);
+        }
+
+        const anySuccess = [companyStatsRes, usersRes, leaveApprovalsRes, ticketsRes, payrollRes, logsRes].some(
+          (r) => r.status === 'fulfilled'
+        );
+
+        setStats({
+          totalCompanies,
+          totalEmployees,
+          activeUsers,
+          pendingApprovals,
+          supportTickets,
+          payrollProcessed,
+          systemHealth: anySuccess ? 'Healthy' : 'Unavailable',
+          activeCompanies,
+        });
+
+        if (logsRes.status === 'fulfilled' && Array.isArray(logsRes.value.data?.data)) {
+          setRecentActivities(
+            logsRes.value.data.data.map((log: any) => ({
+              id: String(log._id || log.id),
+              title: log.entityType || log.module || 'System Event',
+              action: log.description || `${log.action || 'Activity'} on ${log.module || 'platform'}`,
+              time: log.createdAt ? new Date(log.createdAt).toLocaleString() : '—',
+            }))
+          );
+        } else {
+          setRecentActivities([]);
         }
       } catch {
-        // Fallback silently if stats endpoint is unavailable
+        setStats({
+          totalCompanies: 0,
+          totalEmployees: 0,
+          activeUsers: 0,
+          pendingApprovals: 0,
+          supportTickets: 0,
+          payrollProcessed: 0,
+          systemHealth: 'Unavailable',
+          activeCompanies: 0,
+        });
+        setRecentActivities([]);
       } finally {
         setLoading(false);
       }
     };
-    fetchStats();
+    fetchDashboardData();
   }, []);
 
   const widgets = [
@@ -70,7 +176,7 @@ export default function SuperAdminDashboard() {
     { title: 'Pending Approvals', value: stats.pendingApprovals, icon: Clock, trend: 'Needs attention' },
     { title: 'Support Tickets', value: stats.supportTickets, icon: Ticket, trend: 'Open requests' },
     { title: 'Payroll Processed', value: stats.payrollProcessed.toLocaleString('en-IN'), icon: FileText, trend: 'This month' },
-    { title: 'System Health', value: stats.systemHealth, icon: Activity, trend: 'All systems operational' },
+    { title: 'System Health', value: stats.systemHealth, icon: Activity, trend: 'Live API status' },
   ];
 
   if (loading) {
@@ -164,29 +270,32 @@ export default function SuperAdminDashboard() {
             <CardDescription>Latest organization, role, and workforce updates</CardDescription>
           </CardHeader>
           <CardContent>
-            <div className="space-y-3">
-              {[
-                { company: 'Coral Group Head Office', action: 'Updated role permissions & access matrix', time: '2 hours ago' },
-                { company: 'Operations Division', action: 'Onboarded new field employees with mobile access', time: '5 hours ago' },
-                { company: 'Corporate HR', action: 'Synced monthly attendance & leave balances', time: '1 day ago' },
-              ].map((activity, index) => (
-                <div
-                  key={index}
-                  className="flex items-center justify-between p-3.5 rounded-xl border border-zinc-100 dark:border-zinc-800/60 bg-zinc-50/50 dark:bg-zinc-950/40"
-                >
-                  <div className="flex items-center gap-3">
-                    <span className="h-2 w-2 rounded-full bg-[#94cb3d] ring-4 ring-[#94cb3d]/20" />
-                    <div>
-                      <p className="text-sm font-semibold text-zinc-900 dark:text-zinc-100">
-                        {activity.company}
-                      </p>
-                      <p className="text-xs text-zinc-500">{activity.action}</p>
+            {recentActivities.length === 0 ? (
+              <div className="py-10 text-center">
+                <Activity className="h-8 w-8 text-zinc-300 dark:text-zinc-700 mx-auto mb-2" />
+                <p className="text-sm font-medium text-zinc-500">No recent platform activity yet</p>
+              </div>
+            ) : (
+              <div className="space-y-3">
+                {recentActivities.map((activity) => (
+                  <div
+                    key={activity.id}
+                    className="flex items-center justify-between p-3.5 rounded-xl border border-zinc-100 dark:border-zinc-800/60 bg-zinc-50/50 dark:bg-zinc-950/40 gap-4"
+                  >
+                    <div className="flex items-center gap-3 min-w-0">
+                      <span className="h-2 w-2 rounded-full bg-[#94cb3d] ring-4 ring-[#94cb3d]/20 shrink-0" />
+                      <div className="min-w-0">
+                        <p className="text-sm font-semibold text-zinc-900 dark:text-zinc-100 truncate">
+                          {activity.title}
+                        </p>
+                        <p className="text-xs text-zinc-500 truncate">{activity.action}</p>
+                      </div>
                     </div>
+                    <span className="text-xs font-medium text-zinc-500 whitespace-nowrap">{activity.time}</span>
                   </div>
-                  <span className="text-xs font-medium text-zinc-500">{activity.time}</span>
-                </div>
-              ))}
-            </div>
+                ))}
+              </div>
+            )}
           </CardContent>
         </Card>
       </div>

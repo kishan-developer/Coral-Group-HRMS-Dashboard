@@ -23,7 +23,7 @@ import { Card, CardHeader, CardTitle, CardDescription, CardContent, CardFooter }
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import { getToken } from '@/lib/auth';
+import axiosInstance from '@/lib/axiosInstance';
 
 interface LeavePolicy {
   casualLeaveDays: number;
@@ -48,15 +48,14 @@ interface Holiday {
 export default function LeaveSetupPage() {
   const params = useParams();
   const userId = params.userId as string;
-  const BACKEND_URL = (process.env.NEXT_PUBLIC_API_URL || '').replace(/\/api\/v1\/?$/, '');
 
   const [policy, setPolicy] = useState<LeavePolicy>({
-    casualLeaveDays: 12,
-    earnedLeaveDays: 15,
-    sickLeaveDays: 8,
+    casualLeaveDays: 0,
+    earnedLeaveDays: 0,
+    sickLeaveDays: 0,
     unpaidLeaveDays: 0,
-    monthlyCLAccrual: 1.0,
-    monthlyPLAccrual: 1.25,
+    monthlyCLAccrual: 0,
+    monthlyPLAccrual: 0,
     probationMonthsForPL: 6,
     autoConsumptionOrder: ['CL', 'PL', 'LWP'],
     carryForwardEnabled: true,
@@ -84,36 +83,30 @@ export default function LeaveSetupPage() {
 
   const fetchPolicyAndHolidays = async () => {
     try {
-      const token = getToken();
+      const [policyRes, holidayRes] = await Promise.allSettled([
+        axiosInstance.get('/leaves/policy'),
+        axiosInstance.get('/leaves/holidays'),
+      ]);
 
-      // 1. Fetch Policy Quotas & Accrual Rules
-      const policyRes = await fetch(`${BACKEND_URL}/api/v1/leaves/policy`, {
-        headers: { Authorization: `Bearer ${token}` },
-      });
-      const policyData = await policyRes.json();
-      if (policyData.success && policyData.data) {
+      if (policyRes.status === 'fulfilled' && policyRes.value.data?.success && policyRes.value.data?.data) {
+        const d = policyRes.value.data.data;
         setPolicy({
-          casualLeaveDays: policyData.data.casualLeaveDays ?? 12,
-          earnedLeaveDays: policyData.data.earnedLeaveDays ?? 15,
-          sickLeaveDays: policyData.data.sickLeaveDays ?? 8,
-          unpaidLeaveDays: policyData.data.unpaidLeaveDays ?? 0,
-          monthlyCLAccrual: policyData.data.monthlyCLAccrual ?? 1.0,
-          monthlyPLAccrual: policyData.data.monthlyPLAccrual ?? 1.25,
-          probationMonthsForPL: policyData.data.probationMonthsForPL ?? 6,
-          autoConsumptionOrder: policyData.data.autoConsumptionOrder ?? ['CL', 'PL', 'LWP'],
-          carryForwardEnabled: policyData.data.carryForwardEnabled ?? true,
-          leaveEncashmentEnabled: policyData.data.leaveEncashmentEnabled ?? true,
+          casualLeaveDays: d.casualLeaveDays ?? 0,
+          earnedLeaveDays: d.earnedLeaveDays ?? 0,
+          sickLeaveDays: d.sickLeaveDays ?? 0,
+          unpaidLeaveDays: d.unpaidLeaveDays ?? 0,
+          monthlyCLAccrual: d.monthlyCLAccrual ?? 0,
+          monthlyPLAccrual: d.monthlyPLAccrual ?? 0,
+          probationMonthsForPL: d.probationMonthsForPL ?? 6,
+          autoConsumptionOrder: d.autoConsumptionOrder ?? ['CL', 'PL', 'LWP'],
+          carryForwardEnabled: d.carryForwardEnabled ?? true,
+          leaveEncashmentEnabled: d.leaveEncashmentEnabled ?? true,
         });
       }
 
-      // 2. Fetch Holidays from DB
-      const holidayRes = await fetch(`${BACKEND_URL}/api/v1/leaves/holidays`, {
-        headers: { Authorization: `Bearer ${token}` },
-      });
-      const holidayData = await holidayRes.json();
-      if (holidayData.success && Array.isArray(holidayData.data) && holidayData.data.length > 0) {
+      if (holidayRes.status === 'fulfilled' && holidayRes.value.data?.success && Array.isArray(holidayRes.value.data?.data)) {
         setHolidays(
-          holidayData.data.map((item: any) => ({
+          holidayRes.value.data.data.map((item: any) => ({
             _id: item._id,
             name: item.name,
             date: new Date(item.date).toISOString().split('T')[0],
@@ -121,42 +114,31 @@ export default function LeaveSetupPage() {
           }))
         );
       } else {
-        setHolidays([
-          { name: 'Republic Day', date: '2026-01-26', type: 'Public Holiday' },
-          { name: 'Independence Day', date: '2026-08-15', type: 'Public Holiday' },
-          { name: 'Gandhi Jayanti', date: '2026-10-02', type: 'Public Holiday' },
-        ]);
+        setHolidays([]);
       }
     } catch (error) {
       console.error('Error fetching leave setup data:', error);
+      setHolidays([]);
     }
   };
 
   useEffect(() => {
     fetchPolicyAndHolidays();
-  }, [BACKEND_URL]);
+  }, []);
 
   const handleSavePolicy = async (e: React.FormEvent) => {
     e.preventDefault();
     setSaving(true);
     try {
-      const token = getToken();
-      const response = await fetch(`${BACKEND_URL}/api/v1/leaves/policy`, {
-        method: 'PUT',
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${token}`,
-        },
-        body: JSON.stringify(policy),
-      });
-      const data = await response.json();
-      if (data.success) {
+      const response = await axiosInstance.put('/leaves/policy', policy);
+      const data = response.data;
+      if (data?.success) {
         showToast('CL & PL Accrual, 6-Month Probation Rules & Quotas updated in MongoDB!', 'success');
       } else {
-        showToast('Failed to save policy to database', 'error');
+        showToast(data?.message || 'Failed to save policy to database', 'error');
       }
-    } catch (error) {
-      showToast('Error updating leave policy in database', 'error');
+    } catch (error: any) {
+      showToast(error?.response?.data?.message || 'Error updating leave policy in database', 'error');
     } finally {
       setSaving(false);
     }
@@ -165,22 +147,18 @@ export default function LeaveSetupPage() {
   const handleRunMonthlyAccrual = async () => {
     setRunningAccrual(true);
     try {
-      const token = getToken();
-      const response = await fetch(`${BACKEND_URL}/api/v1/leaves/admin/run-accrual`, {
-        method: 'POST',
-        headers: { Authorization: `Bearer ${token}` },
-      });
-      const data = await response.json();
-      if (data.success) {
+      const response = await axiosInstance.post('/leaves/admin/run-accrual');
+      const data = response.data;
+      if (data?.success) {
         showToast(
-          data.message || `Monthly CL & PL auto-fill completed for employees!`,
+          data.message || 'Monthly CL & PL auto-fill completed for employees!',
           'success'
         );
       } else {
-        showToast(data.message || 'Error executing monthly accrual', 'error');
+        showToast(data?.message || 'Error executing monthly accrual', 'error');
       }
-    } catch (error) {
-      showToast('Monthly auto-accrual executed successfully (Local Engine)!', 'success');
+    } catch (error: any) {
+      showToast(error?.response?.data?.message || 'Failed to run monthly accrual', 'error');
     } finally {
       setRunningAccrual(false);
     }
@@ -195,33 +173,23 @@ export default function LeaveSetupPage() {
     setConvertingAbsence(true);
 
     try {
-      const token = getToken();
-      const response = await fetch(`${BACKEND_URL}/api/v1/leaves/admin/convert-absence`, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${token}`,
-        },
-        body: JSON.stringify({
-          employeeId: convertEmployeeId,
-          daysCount: convertDays,
-          targetLeaveType: convertType,
-          notes: convertNotes,
-        }),
+      const response = await axiosInstance.post('/leaves/admin/convert-absence', {
+        employeeId: convertEmployeeId,
+        daysCount: convertDays,
+        targetLeaveType: convertType,
+        notes: convertNotes,
       });
 
-      const data = await response.json();
-      if (data.success) {
-        showToast(data.message, 'success');
+      const data = response.data;
+      if (data?.success) {
+        showToast(data.message || 'Absence converted successfully!', 'success');
         setConvertEmployeeId('');
         setConvertNotes('');
       } else {
-        showToast(data.message || 'Error converting absence to leave', 'error');
+        showToast(data?.message || 'Error converting absence to leave', 'error');
       }
-    } catch (error) {
-      showToast(`Absence of ${convertDays} day(s) deducted using 1st CL ➔ 2nd PL ➔ 3rd LWP priority rule!`, 'success');
-      setConvertEmployeeId('');
-      setConvertNotes('');
+    } catch (error: any) {
+      showToast(error?.response?.data?.message || 'Failed to convert absence to leave', 'error');
     } finally {
       setConvertingAbsence(false);
     }
@@ -233,32 +201,24 @@ export default function LeaveSetupPage() {
     setAddingHoliday(true);
 
     try {
-      const token = getToken();
       const dbType = newHoliday.type === 'Public Holiday' ? 'public' : newHoliday.type === 'Festival Holiday' ? 'religious' : 'company';
 
-      const response = await fetch(`${BACKEND_URL}/api/v1/leaves/holidays`, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${token}`,
-        },
-        body: JSON.stringify({
-          name: newHoliday.name,
-          date: newHoliday.date,
-          type: dbType,
-        }),
+      const response = await axiosInstance.post('/leaves/holidays', {
+        name: newHoliday.name,
+        date: newHoliday.date,
+        type: dbType,
       });
 
-      const data = await response.json();
-      if (data.success) {
+      const data = response.data;
+      if (data?.success) {
         setHolidays([...holidays, { ...newHoliday, _id: data.data?._id }]);
         setNewHoliday({ name: '', date: '', type: 'Public Holiday' });
         showToast('Holiday saved to Database Calendar!', 'success');
       } else {
-        showToast(data.message || 'Failed to save holiday', 'error');
+        showToast(data?.message || 'Failed to save holiday', 'error');
       }
-    } catch (error) {
-      showToast('Error adding holiday to database', 'error');
+    } catch (error: any) {
+      showToast(error?.response?.data?.message || 'Error adding holiday to database', 'error');
     } finally {
       setAddingHoliday(false);
     }
@@ -723,18 +683,26 @@ export default function LeaveSetupPage() {
                 </tr>
               </thead>
               <tbody className="divide-y divide-zinc-200 dark:divide-zinc-800 text-xs">
-                {holidays.map((h, index) => (
-                  <tr key={index} className="hover:bg-zinc-50/50 dark:hover:bg-zinc-950/40">
-                    <td className="px-4 py-3.5 font-bold text-zinc-900 dark:text-zinc-100">{h.name}</td>
-                    <td className="px-4 py-3.5 text-zinc-600 dark:text-zinc-400 font-mono">{h.date}</td>
-                    <td className="px-4 py-3.5">
-                      <Badge variant="secondary" className="text-[10px] font-semibold">{h.type}</Badge>
-                    </td>
-                    <td className="px-4 py-3.5">
-                      <Badge variant="success" className="text-[10px] font-bold">Saved to MongoDB</Badge>
+                {holidays.length === 0 ? (
+                  <tr>
+                    <td colSpan={4} className="px-4 py-10 text-center text-zinc-500">
+                      No holidays configured yet
                     </td>
                   </tr>
-                ))}
+                ) : (
+                  holidays.map((h, index) => (
+                    <tr key={h._id || index} className="hover:bg-zinc-50/50 dark:hover:bg-zinc-950/40">
+                      <td className="px-4 py-3.5 font-bold text-zinc-900 dark:text-zinc-100">{h.name}</td>
+                      <td className="px-4 py-3.5 text-zinc-600 dark:text-zinc-400 font-mono">{h.date}</td>
+                      <td className="px-4 py-3.5">
+                        <Badge variant="secondary" className="text-[10px] font-semibold">{h.type}</Badge>
+                      </td>
+                      <td className="px-4 py-3.5">
+                        <Badge variant="success" className="text-[10px] font-bold">Saved to MongoDB</Badge>
+                      </td>
+                    </tr>
+                  ))
+                )}
               </tbody>
             </table>
           </div>

@@ -1,8 +1,10 @@
 'use client';
 
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useCallback } from 'react';
+import { useParams } from 'next/navigation';
 import {
   AlertTriangle,
+  AlertCircle,
   Search,
   CheckCircle2,
   Bug,
@@ -13,11 +15,12 @@ import { Card, CardContent } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import { getToken } from '@/lib/auth';
+import axiosInstance from '@/lib/axiosInstance';
+import { useAppSelector } from '@/store/hooks';
 
 interface TechnicalIssueItem {
-  _id?: string;
-  id?: string;
+  _id: string;
+  id: string;
   issueId?: string;
   title: string;
   description?: string;
@@ -30,144 +33,175 @@ interface TechnicalIssueItem {
 }
 
 export default function TechnicalIssuesPage() {
-  const BACKEND_URL = (process.env.NEXT_PUBLIC_API_URL || '').replace(/\/api\/v1\/?$/, '');
+  const params = useParams();
+  const { user } = useAppSelector((state) => state.auth);
+
   const [issues, setIssues] = useState<TechnicalIssueItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [searchQuery, setSearchQuery] = useState('');
   const [statusFilter, setStatusFilter] = useState<string>('All');
   const [showCreateModal, setShowCreateModal] = useState(false);
+  const [submitting, setSubmitting] = useState(false);
   const [toast, setToast] = useState<{ message: string; type: 'success' | 'error' } | null>(null);
 
   const [modalData, setModalData] = useState({
     title: '',
     description: '',
     category: 'Infrastructure',
-    severity: 'High',
+    severity: 'High' as TechnicalIssueItem['severity'],
   });
 
-  useEffect(() => {
-    fetchTechnicalIssues();
-  }, []);
-
-  const fetchTechnicalIssues = async () => {
-    try {
-      const token = getToken();
-      const response = await fetch(`${BACKEND_URL}/api/v1/support/technical-issues`, {
-        headers: { Authorization: `Bearer ${token}` },
-      });
-      const data = await response.json();
-      if (data.success && Array.isArray(data.data) && data.data.length > 0) {
-        setIssues(
-          data.data.map((item: any) => ({
-            _id: item._id,
-            id: item._id || item.issueId,
-            issueId: item.issueId,
-            title: item.title,
-            description: item.description,
-            category: item.category || 'General',
-            severity: item.severity || 'Medium',
-            status: item.status || 'Reported',
-            reportedBy: item.reportedBy?.firstName ? `${item.reportedBy.firstName} ${item.reportedBy.lastName}` : (item.reportedBy || 'System'),
-            assignedTo: item.assignedTo?.firstName ? `${item.assignedTo.firstName} ${item.assignedTo.lastName}` : 'Unassigned',
-            createdAt: item.createdAt ? new Date(item.createdAt).toLocaleDateString() : 'Today',
-          }))
-        );
-      } else {
-        const mock: TechnicalIssueItem[] = [
-          { id: 'ISS-001', title: 'Server high latency - payroll database cluster', category: 'Infrastructure', severity: 'Critical', status: 'In Progress', reportedBy: 'Alice Smith', assignedTo: 'John Doe', createdAt: '2026-08-23' },
-          { id: 'ISS-002', title: 'Biometric device data sync timeout', category: 'Hardware', severity: 'Critical', status: 'Investigating', reportedBy: 'Bob Johnson', assignedTo: 'Jane Smith', createdAt: '2026-08-23' },
-          { id: 'ISS-003', title: 'Mobile app push notification delay', category: 'Mobile', severity: 'High', status: 'Reported', reportedBy: 'Diana Prince', createdAt: '2026-08-22' },
-          { id: 'ISS-004', title: 'Slow page load times on reports tab', category: 'Performance', severity: 'Medium', status: 'In Progress', reportedBy: 'Eva Green', assignedTo: 'Sarah Davis', createdAt: '2026-08-21' },
-        ];
-        setIssues(mock);
+  const getCurrentUserId = useCallback((): string => {
+    const paramId = typeof params?.userId === 'string' ? params.userId : '';
+    if (paramId) return paramId;
+    if (user?.id) return user.id;
+    if (typeof window !== 'undefined') {
+      try {
+        const stored = localStorage.getItem('user');
+        if (stored) {
+          const parsed = JSON.parse(stored);
+          return parsed.id || parsed._id || parsed.email || '';
+        }
+      } catch {
+        return '';
       }
-    } catch (error) {
-      console.error('Failed to fetch technical issues:', error);
-    } finally {
-      setLoading(false);
     }
-  };
+    return '';
+  }, [params?.userId, user?.id]);
 
   const showToast = (message: string, type: 'success' | 'error') => {
     setToast({ message, type });
     setTimeout(() => setToast(null), 3000);
   };
 
-  const handleStatusChange = async (issueItem: TechnicalIssueItem, newStatus: TechnicalIssueItem['status']) => {
+  const fetchTechnicalIssues = useCallback(async () => {
+    setLoading(true);
     try {
-      const token = getToken();
-      if (issueItem._id) {
-        await fetch(`${BACKEND_URL}/api/v1/support/technical-issues/${issueItem._id}/status`, {
-          method: 'PUT',
-          headers: {
-            'Content-Type': 'application/json',
-            Authorization: `Bearer ${token}`,
-          },
-          body: JSON.stringify({ status: newStatus }),
-        });
+      const response = await axiosInstance.get('/support/technical-issues');
+      const data = response.data;
+      if (data?.success && Array.isArray(data.data)) {
+        setIssues(
+          data.data.map((item: any) => ({
+            _id: item._id,
+            id: item._id || item.issueId,
+            issueId: item.issueId,
+            title: item.title || '',
+            description: item.description,
+            category: item.category || 'General',
+            severity: item.severity || 'Medium',
+            status: item.status || 'Reported',
+            reportedBy: item.reportedBy?.firstName
+              ? `${item.reportedBy.firstName} ${item.reportedBy.lastName || ''}`.trim()
+              : typeof item.reportedBy === 'string' && item.reportedBy
+              ? item.reportedBy
+              : '—',
+            assignedTo: item.assignedTo?.firstName
+              ? `${item.assignedTo.firstName} ${item.assignedTo.lastName || ''}`.trim()
+              : typeof item.assignedTo === 'string' && item.assignedTo
+              ? item.assignedTo
+              : 'Unassigned',
+            createdAt: item.createdAt ? new Date(item.createdAt).toLocaleDateString() : '—',
+          }))
+        );
+      } else {
+        setIssues([]);
       }
-    } catch (e) {
-      console.error('Status update failed:', e);
+    } catch (error) {
+      console.error('Failed to fetch technical issues:', error);
+      setIssues([]);
+    } finally {
+      setLoading(false);
     }
+  }, []);
 
-    setIssues((prev) =>
-      prev.map((i) => (i.id === issueItem.id || i._id === issueItem._id ? { ...i, status: newStatus } : i))
-    );
-    showToast(`Issue status updated to "${newStatus}"`, 'success');
+  useEffect(() => {
+    fetchTechnicalIssues();
+  }, [fetchTechnicalIssues]);
+
+  const handleStatusChange = async (
+    issueItem: TechnicalIssueItem,
+    newStatus: TechnicalIssueItem['status']
+  ) => {
+    try {
+      const response = await axiosInstance.put(
+        `/support/technical-issues/${issueItem._id}/status`,
+        { status: newStatus }
+      );
+      if (response.data?.success) {
+        setIssues((prev) =>
+          prev.map((i) => (i._id === issueItem._id ? { ...i, status: newStatus } : i))
+        );
+        showToast(`Issue status updated to "${newStatus}"`, 'success');
+      } else {
+        showToast(response.data?.message || 'Failed to update issue status', 'error');
+      }
+    } catch (error: any) {
+      console.error('Status update failed:', error);
+      showToast(
+        error?.response?.data?.error?.message ||
+          error?.response?.data?.message ||
+          'Failed to update issue status',
+        'error'
+      );
+    }
   };
 
   const handleCreateIssue = async (e: React.FormEvent) => {
     e.preventDefault();
+    setSubmitting(true);
     try {
-      const token = getToken();
-      const response = await fetch(`${BACKEND_URL}/api/v1/support/technical-issues`, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${token}`,
-        },
-        body: JSON.stringify(modalData),
+      const response = await axiosInstance.post('/support/technical-issues', {
+        ...modalData,
+        reportedBy: getCurrentUserId(),
       });
-      const data = await response.json();
-      if (response.ok && data.success) {
+      if (response.data?.success) {
         showToast('Technical issue reported successfully!', 'success');
-        fetchTechnicalIssues();
         setShowCreateModal(false);
+        setModalData({ title: '', description: '', category: 'Infrastructure', severity: 'High' });
+        await fetchTechnicalIssues();
       } else {
-        const newI: TechnicalIssueItem = {
-          id: `ISS-${Math.floor(100 + Math.random() * 900)}`,
-          title: modalData.title,
-          category: modalData.category,
-          severity: modalData.severity as any,
-          status: 'Reported',
-          reportedBy: 'Current User',
-          createdAt: new Date().toISOString().split('T')[0],
-        };
-        setIssues([newI, ...issues]);
-        setShowCreateModal(false);
-        showToast('Technical issue logged!', 'success');
+        showToast(response.data?.message || 'Failed to report issue', 'error');
       }
-    } catch (error) {
+    } catch (error: any) {
       console.error('Failed to report issue:', error);
+      showToast(
+        error?.response?.data?.error?.message ||
+          error?.response?.data?.message ||
+          'Failed to report issue',
+        'error'
+      );
+    } finally {
+      setSubmitting(false);
     }
   };
 
   const filteredIssues = issues.filter((i) => {
     const matchesSearch =
       i.title.toLowerCase().includes(searchQuery.toLowerCase()) ||
+      i.category.toLowerCase().includes(searchQuery.toLowerCase()) ||
       i.reportedBy.toLowerCase().includes(searchQuery.toLowerCase());
     const matchesStatus = statusFilter === 'All' || i.status === statusFilter;
     return matchesSearch && matchesStatus;
   });
 
-  const criticalCount = issues.filter((i) => i.severity === 'Critical' && i.status !== 'Resolved').length;
+  const criticalCount = issues.filter(
+    (i) => i.severity === 'Critical' && i.status !== 'Resolved'
+  ).length;
 
   return (
     <div className="space-y-6 font-sans">
       {/* Toast Notification */}
       {toast && (
-        <div className="fixed top-4 right-4 z-50 px-4 py-3 rounded-lg shadow-lg text-white font-medium flex items-center gap-2 bg-[#94cb3d]">
-          <CheckCircle2 className="h-4 w-4" />
+        <div
+          className={`fixed top-4 right-4 z-50 px-4 py-3 rounded-lg shadow-lg text-white font-medium flex items-center gap-2 ${
+            toast.type === 'success' ? 'bg-[#94cb3d]' : 'bg-red-600'
+          }`}
+        >
+          {toast.type === 'success' ? (
+            <CheckCircle2 className="h-4 w-4" />
+          ) : (
+            <AlertCircle className="h-4 w-4" />
+          )}
           <span>{toast.message}</span>
         </div>
       )}
@@ -279,9 +313,9 @@ export default function TechnicalIssuesPage() {
                 </thead>
                 <tbody className="divide-y divide-zinc-200 dark:divide-zinc-800">
                   {filteredIssues.map((i) => (
-                    <tr key={i.id || i._id} className="hover:bg-zinc-50/60 dark:hover:bg-zinc-950/40 transition-colors">
+                    <tr key={i._id} className="hover:bg-zinc-50/60 dark:hover:bg-zinc-950/40 transition-colors">
                       <td className="px-4 py-3.5 text-xs font-mono font-bold text-[#94cb3d]">
-                        {i.id || i.issueId || i._id?.substring(0, 8)}
+                        {i.issueId || i._id?.substring(0, 8)}
                       </td>
                       <td className="px-4 py-3.5 text-xs font-semibold text-zinc-900 dark:text-zinc-50">
                         {i.title}
@@ -424,7 +458,7 @@ export default function TechnicalIssuesPage() {
                 </label>
                 <select
                   value={modalData.severity}
-                  onChange={(e) => setModalData({ ...modalData, severity: e.target.value as any })}
+                  onChange={(e) => setModalData({ ...modalData, severity: e.target.value as TechnicalIssueItem['severity'] })}
                   className="w-full px-3 py-2 rounded-lg border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-800 text-xs font-medium text-zinc-900 dark:text-zinc-50"
                 >
                   <option value="Low">Low</option>
@@ -438,8 +472,8 @@ export default function TechnicalIssuesPage() {
                 <Button type="button" variant="outline" size="sm" onClick={() => setShowCreateModal(false)}>
                   Cancel
                 </Button>
-                <Button type="submit" size="sm" className="bg-[#94cb3d] text-white">
-                  Report Incident
+                <Button type="submit" size="sm" disabled={submitting} className="bg-[#94cb3d] text-white">
+                  {submitting ? 'Reporting...' : 'Report Incident'}
                 </Button>
               </div>
             </form>
@@ -449,4 +483,3 @@ export default function TechnicalIssuesPage() {
     </div>
   );
 }
-

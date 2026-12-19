@@ -3,6 +3,7 @@
 import { useState, useEffect } from 'react';
 import { useParams, useRouter } from 'next/navigation';
 import { ArrowLeft, Save, X } from 'lucide-react';
+import axiosInstance from '@/lib/axiosInstance';
 
 interface Company {
   id: string;
@@ -41,37 +42,28 @@ export default function CompanyEdit() {
 
   const fetchCompany = async () => {
     try {
-      const BACKEND_URL = process.env.NEXT_PUBLIC_API_URL || '';
-      const response = await fetch(`${BACKEND_URL}/companies/${id}`, {
-        headers: {
-          'Authorization': `Bearer ${localStorage.getItem('token')}`,
-        },
-      });
-      const data = await response.json();
-      if (data.success) {
+      const response = await axiosInstance.get(`/companies/${id}`);
+      const data = response.data;
+      if (data?.success && data?.data) {
         setCompany(data.data);
         setFormData(data.data);
+      } else {
+        setCompany(null);
       }
     } catch (error) {
       console.error('Error fetching company:', error);
+      setCompany(null);
     } finally {
       setLoading(false);
     }
   };
 
   const handleSave = async () => {
+    setSaving(true);
     try {
-      const BACKEND_URL = process.env.NEXT_PUBLIC_API_URL || '';
-      const response = await fetch(`${BACKEND_URL}/companies/${id}`, {
-        method: 'PUT',
-        headers: {
-          'Content-Type': 'application/json',
-          'Authorization': `Bearer ${localStorage.getItem('token')}`,
-        },
-        body: JSON.stringify(formData),
-      });
-      const data = await response.json();
-      if (data.success) {
+      const response = await axiosInstance.put(`/companies/${id}`, formData);
+      const data = response.data;
+      if (data?.success) {
         router.push(`/dashboard/superadmin/${userId}/companies/${id}`);
       }
     } catch (error) {

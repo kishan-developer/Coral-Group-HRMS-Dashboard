@@ -2,6 +2,7 @@
 
 import { useState, useEffect } from 'react';
 import { Search, Filter, Eye, Download } from 'lucide-react';
+import axiosInstance from '@/lib/axiosInstance';
 
 interface Submission {
   _id: string;
@@ -20,7 +21,6 @@ interface Submission {
 }
 
 export default function SubmissionsPage() {
-  const BACKEND_URL = process.env.NEXT_PUBLIC_API_URL || '';
   const [submissions, setSubmissions] = useState<Submission[]>([]);
   const [loading, setLoading] = useState(true);
   const [searchTerm, setSearchTerm] = useState('');
@@ -32,13 +32,14 @@ export default function SubmissionsPage() {
 
   const fetchSubmissions = async () => {
     try {
-      const response = await fetch(`${BACKEND_URL}/api/v1/onboarding/submissions`);
-      const data = await response.json();
-      if (data.success) {
-        setSubmissions(data.data.submissions);
+      const res = await axiosInstance.get('/onboarding/submissions');
+      const data = res.data;
+      if (data?.success) {
+        setSubmissions(Array.isArray(data.data?.submissions) ? data.data.submissions : []);
       }
     } catch (error) {
       console.error('Failed to fetch submissions:', error);
+      setSubmissions([]);
     } finally {
       setLoading(false);
     }

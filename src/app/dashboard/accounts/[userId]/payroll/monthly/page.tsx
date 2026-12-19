@@ -1,24 +1,21 @@
 'use client';
 
 import { useState, useEffect } from 'react';
-import { useParams, useRouter } from 'next/navigation';
+import { useParams } from 'next/navigation';
 import Link from 'next/link';
 import {
   Search,
-  Filter,
   Download,
   CheckCircle2,
-  Clock,
   Eye,
   ShieldCheck,
   RefreshCw,
   Wallet,
-  Building2,
 } from 'lucide-react';
 import { Card, CardContent } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
-import { getToken } from '@/lib/auth';
+import axiosInstance from '@/lib/axiosInstance';
 
 interface MonthlyPayroll {
   id: string;
@@ -31,61 +28,86 @@ interface MonthlyPayroll {
   deductions: number;
   netSalary: number;
   status: 'processed' | 'pending' | 'approved';
-  paidDate?: string;
 }
+
+const MONTH_NAMES = [
+  'January', 'February', 'March', 'April', 'May', 'June',
+  'July', 'August', 'September', 'October', 'November', 'December',
+];
 
 export default function PayrollMonthlyPage() {
   const params = useParams();
-  const router = useRouter();
   const userId = params.userId as string;
-  const BACKEND_URL = process.env.NEXT_PUBLIC_API_URL || '';
 
-  const [selectedMonth, setSelectedMonth] = useState('June 2026');
+  const now = new Date();
+  const [selectedMonthNum, setSelectedMonthNum] = useState(now.getMonth() + 1);
+  const [selectedYear, setSelectedYear] = useState(now.getFullYear());
   const [selectedDepartment, setSelectedDepartment] = useState('All');
   const [selectedStatus, setSelectedStatus] = useState('All');
   const [searchTerm, setSearchTerm] = useState('');
   const [processing, setProcessing] = useState(false);
   const [loading, setLoading] = useState(true);
   const [toast, setToast] = useState<{ message: string; type: 'success' | 'info' } | null>(null);
+  const [payrollData, setPayrollData] = useState<MonthlyPayroll[]>([]);
 
-  const [payrollData, setPayrollData] = useState<MonthlyPayroll[]>([
-    { id: '6a8b0deaa89b1a8f63d51290', employeeId: 'EMP001', employeeName: 'John Smith', department: 'Engineering', month: 'June 2026', basicSalary: 80000, earnings: 40000, deductions: 12000, netSalary: 108000, status: 'processed', paidDate: '2026-06-30' },
-    { id: '6a8b0deaa89b1a8f63d51291', employeeId: 'EMP002', employeeName: 'Sarah Johnson', department: 'HR & Operations', month: 'June 2026', basicSalary: 65000, earnings: 32500, deductions: 9750, netSalary: 87750, status: 'processed', paidDate: '2026-06-30' },
-    { id: '6a8b0deaa89b1a8f63d51292', employeeId: 'EMP003', employeeName: 'Mike Brown', department: 'Sales & Growth', month: 'June 2026', basicSalary: 75000, earnings: 37500, deductions: 11250, netSalary: 101250, status: 'pending' },
-    { id: '6a8b0deaa89b1a8f63d51293', employeeId: 'EMP004', employeeName: 'Emily Davis', department: 'Engineering', month: 'June 2026', basicSalary: 90000, earnings: 45000, deductions: 13500, netSalary: 121500, status: 'approved' },
-    { id: '6a8b0deaa89b1a8f63d51294', employeeId: 'EMP005', employeeName: 'David Wilson', department: 'Finance & Accounts', month: 'June 2026', basicSalary: 70000, earnings: 35000, deductions: 10500, netSalary: 94500, status: 'processed', paidDate: '2026-06-30' },
-  ]);
+  const selectedMonthLabel = `${MONTH_NAMES[selectedMonthNum - 1]} ${selectedYear}`;
 
   useEffect(() => {
     fetchMonthlyPayrollData();
-  }, [userId]);
+  }, [userId, selectedMonthNum, selectedYear]);
 
   const fetchMonthlyPayrollData = async () => {
+    setLoading(true);
     try {
-      const token = getToken();
-      const headers: Record<string, string> = { 'Content-Type': 'application/json' };
-      if (token) headers['Authorization'] = `Bearer ${token}`;
+      const [employeesRes, reportRes] = await Promise.allSettled([
+        axiosInstance.get('/employees'),
+        axiosInstance.get('/payroll/report', {
+          params: { month: selectedMonthNum, year: selectedYear },
+        }),
+      ]);
 
-      const response = await fetch(`${BACKEND_URL}/api/v1/payroll`, { headers });
-      const data = await response.json();
+      const employees: any[] =
+        employeesRes.status === 'fulfilled' && Array.isArray(employeesRes.value.data?.data)
+          ? employeesRes.value.data.data
+          : [];
+      const reportRows: any[] =
+        reportRes.status === 'fulfilled' && Array.isArray(reportRes.value.data?.data)
+          ? reportRes.value.data.data
+          : [];
 
-      if (data.success && data.data && Array.isArray(data.data.items) && data.data.items.length > 0) {
-        const liveItems: MonthlyPayroll[] = data.data.items.map((item: any, idx: number) => ({
-          id: item._id || `p-${idx}`,
-          employeeId: item.employee?.employeeId || `EMP00${idx + 1}`,
-          employeeName: `${item.employee?.firstName || 'Staff'} ${item.employee?.lastName || ''}`.trim(),
-          department: item.department?.name || 'General',
-          month: selectedMonth,
-          basicSalary: item.totalHours ? item.totalHours * 400 : 70000,
-          earnings: 25000,
-          deductions: 8000,
-          netSalary: (item.totalHours ? item.totalHours * 400 : 70000) + 25000 - 8000,
-          status: item.status === 'Approved' ? 'approved' : 'processed',
-        }));
-        setPayrollData(liveItems);
-      }
+      const reportMap = new Map<string, any>();
+      reportRows.forEach((row) => {
+        if (row.employeeId) reportMap.set(String(row.employeeId), row);
+        if (row.empId) reportMap.set(String(row.empId), row);
+      });
+
+      const items: MonthlyPayroll[] = employees.map((emp: any) => {
+        const report = reportMap.get(String(emp._id)) || reportMap.get(String(emp.employeeId));
+        const basicSalary = Number(emp.salary) || 0;
+        const pf = emp.pfNumber && basicSalary > 0 ? Math.round(basicSalary * 0.12) : 0;
+        const esi = emp.esiNumber && basicSalary > 0 ? Math.round(basicSalary * 0.0075) : 0;
+        const deductions = pf + esi;
+        const earnings = 0;
+        const netSalary = Math.max(0, basicSalary + earnings - deductions);
+
+        return {
+          id: emp._id,
+          employeeId: emp.employeeId || emp._id,
+          employeeName: `${emp.firstName || ''} ${emp.lastName || ''}`.trim() || emp.email || 'Employee',
+          department: report?.department || emp.department || 'Unassigned',
+          month: selectedMonthLabel,
+          basicSalary,
+          earnings,
+          deductions,
+          netSalary,
+          status: report && (report.daysPresent || 0) > 0 ? 'processed' : 'pending',
+        };
+      });
+
+      setPayrollData(items);
     } catch (error) {
-      console.error('Error fetching monthly payroll from backend API:', error);
+      console.error('Error fetching monthly payroll:', error);
+      setPayrollData([]);
     } finally {
       setLoading(false);
     }
@@ -107,24 +129,17 @@ export default function PayrollMonthlyPage() {
   const handleProcessPayroll = async () => {
     setProcessing(true);
     try {
-      const token = getToken();
-      const headers: Record<string, string> = { 'Content-Type': 'application/json' };
-      if (token) headers['Authorization'] = `Bearer ${token}`;
-
-      await fetch(`${BACKEND_URL}/api/v1/payroll/process`, {
-        method: 'POST',
-        headers,
-        body: JSON.stringify({ month: 6, year: 2026 }),
+      await axiosInstance.post('/payroll/process', {
+        month: selectedMonthNum,
+        year: selectedYear,
       });
       setPayrollData((prev) =>
         prev.map((entry) => (entry.status === 'pending' ? { ...entry, status: 'processed' } : entry))
       );
-      showToast('Monthly payroll calculation processed with backend!', 'success');
+      showToast('Monthly payroll processed successfully!', 'success');
     } catch (err) {
-      showToast('Executed local processing state', 'info');
-      setPayrollData((prev) =>
-        prev.map((entry) => (entry.status === 'pending' ? { ...entry, status: 'processed' } : entry))
-      );
+      console.error('Error processing payroll:', err);
+      showToast('Failed to process monthly payroll.', 'info');
     } finally {
       setProcessing(false);
     }
@@ -132,41 +147,69 @@ export default function PayrollMonthlyPage() {
 
   const handleApprovePayroll = async (id: string, name: string) => {
     try {
-      const token = getToken();
-      const headers: Record<string, string> = { 'Content-Type': 'application/json' };
-      if (token) headers['Authorization'] = `Bearer ${token}`;
-
-      await fetch(`${BACKEND_URL}/api/v1/payroll/approve`, {
-        method: 'POST',
-        headers,
-        body: JSON.stringify({ payrollIds: [id] }),
-      });
+      await axiosInstance.post('/payroll/approve', { payrollIds: [id] });
       setPayrollData((prev) =>
         prev.map((entry) => (entry.id === id ? { ...entry, status: 'approved' } : entry))
       );
       showToast(`Approved salary disbursal for ${name}!`, 'success');
     } catch (err) {
-      setPayrollData((prev) =>
-        prev.map((entry) => (entry.id === id ? { ...entry, status: 'approved' } : entry))
-      );
-      showToast(`Approved salary disbursal for ${name}!`, 'success');
+      console.error('Error approving payroll:', err);
+      showToast(`Failed to approve payroll for ${name}.`, 'info');
     }
   };
 
+  const handleExport = async () => {
+    try {
+      const res = await axiosInstance.get('/payroll/export', {
+        params: { month: selectedMonthNum, year: selectedYear },
+      });
+      const rows = Array.isArray(res.data?.data) ? res.data.data : [];
+      if (rows.length === 0) {
+        showToast('No payroll records to export for this period.', 'info');
+        return;
+      }
+      const headers = ['Employee ID', 'First Name', 'Last Name', 'Department', 'Days Present', 'Total Hours', 'Overtime Hours'];
+      const csvLines = [
+        headers.join(','),
+        ...rows.map((r: any) =>
+          [
+            r.employeeId || '',
+            r.firstName || '',
+            r.lastName || '',
+            r.department || '',
+            r.daysPresent ?? 0,
+            r.totalHours ?? 0,
+            r.overtimeHours ?? 0,
+          ]
+            .map((v) => `"${String(v).replace(/"/g, '""')}"`)
+            .join(',')
+        ),
+      ];
+      const blob = new Blob([csvLines.join('\n')], { type: 'text/csv;charset=utf-8;' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `payroll-${selectedYear}-${selectedMonthNum}.csv`;
+      a.click();
+      URL.revokeObjectURL(url);
+      showToast('Exported monthly payroll CSV!', 'success');
+    } catch (error) {
+      console.error('Export failed:', error);
+      showToast('Failed to export payroll data.', 'info');
+    }
+  };
+
+  const departments = Array.from(new Set(payrollData.map((p) => p.department).filter(Boolean)));
+
   const filteredData = payrollData.filter((entry) => {
-    const matchesMonth = entry.month === selectedMonth;
-    const matchesDepartment = selectedDepartment === 'All' || entry.department.includes(selectedDepartment);
+    const matchesDepartment = selectedDepartment === 'All' || entry.department === selectedDepartment;
     const matchesStatus = selectedStatus === 'All' || entry.status === selectedStatus;
     const matchesSearch =
       searchTerm === '' ||
       entry.employeeName.toLowerCase().includes(searchTerm.toLowerCase()) ||
       entry.employeeId.toLowerCase().includes(searchTerm.toLowerCase());
-    return matchesMonth && matchesDepartment && matchesStatus && matchesSearch;
+    return matchesDepartment && matchesStatus && matchesSearch;
   });
-
-  const totalEarnings = filteredData.reduce((sum, entry) => sum + entry.earnings, 0);
-  const totalDeductions = filteredData.reduce((sum, entry) => sum + entry.deductions, 0);
-  const totalNetSalary = filteredData.reduce((sum, entry) => sum + entry.netSalary, 0);
 
   return (
     <div className="space-y-6 font-sans">
@@ -199,16 +242,16 @@ export default function PayrollMonthlyPage() {
 
         <div className="flex items-center gap-2">
           <Button
-            onClick={() => showToast('Exporting monthly payroll summary...', 'info')}
+            onClick={handleExport}
             variant="outline"
             className="text-xs font-medium border-zinc-200 dark:border-zinc-700"
           >
-            <Download className="h-4 w-4 mr-1.5" /> Export PDF
+            <Download className="h-4 w-4 mr-1.5" /> Export CSV
           </Button>
 
           <Button
             onClick={handleProcessPayroll}
-            disabled={processing}
+            disabled={processing || payrollData.length === 0}
             className="bg-[#94cb3d] text-white hover:bg-[#82b632] rounded-lg text-xs font-medium"
           >
             {processing ? <RefreshCw className="h-4 w-4 mr-1.5 animate-spin" /> : <CheckCircle2 className="h-4 w-4 mr-1.5" />}
@@ -232,13 +275,27 @@ export default function PayrollMonthlyPage() {
 
         <div className="flex flex-wrap items-center gap-3 w-full sm:w-auto">
           <select
-            value={selectedMonth}
-            onChange={(e) => setSelectedMonth(e.target.value)}
+            value={selectedMonthNum}
+            onChange={(e) => setSelectedMonthNum(Number(e.target.value))}
             className="px-3.5 py-2 text-xs font-semibold rounded-lg border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-800 text-zinc-900 dark:text-zinc-50"
           >
-            <option value="June 2026">June 2026</option>
-            <option value="May 2026">May 2026</option>
-            <option value="April 2026">April 2026</option>
+            {MONTH_NAMES.map((m, idx) => (
+              <option key={m} value={idx + 1}>
+                {m}
+              </option>
+            ))}
+          </select>
+
+          <select
+            value={selectedYear}
+            onChange={(e) => setSelectedYear(Number(e.target.value))}
+            className="px-3.5 py-2 text-xs font-semibold rounded-lg border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-800 text-zinc-900 dark:text-zinc-50"
+          >
+            {[now.getFullYear(), now.getFullYear() - 1, now.getFullYear() - 2].map((y) => (
+              <option key={y} value={y}>
+                {y}
+              </option>
+            ))}
           </select>
 
           <select
@@ -247,10 +304,11 @@ export default function PayrollMonthlyPage() {
             className="px-3.5 py-2 text-xs font-semibold rounded-lg border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-800 text-zinc-900 dark:text-zinc-50"
           >
             <option value="All">All Departments</option>
-            <option value="Engineering">Engineering</option>
-            <option value="HR">HR & Operations</option>
-            <option value="Sales">Sales & Growth</option>
-            <option value="Finance">Finance & Accounts</option>
+            {departments.map((dept) => (
+              <option key={dept} value={dept}>
+                {dept}
+              </option>
+            ))}
           </select>
 
           <select
@@ -284,70 +342,84 @@ export default function PayrollMonthlyPage() {
                 </tr>
               </thead>
               <tbody className="divide-y divide-zinc-200 dark:divide-zinc-800">
-                {filteredData.map((entry) => (
-                  <tr key={entry.id} className="hover:bg-zinc-50/60 dark:hover:bg-zinc-950/40 transition-colors">
-                    <td className="px-4 py-3.5">
-                      <p className="text-xs font-bold text-zinc-900 dark:text-zinc-50">{entry.employeeName}</p>
-                      <span className="text-[10px] font-mono text-zinc-500">{entry.employeeId}</span>
-                    </td>
-                    <td className="px-4 py-3.5 text-xs text-zinc-700 dark:text-zinc-300">{entry.department}</td>
-                    <td className="px-4 py-3.5 text-xs font-semibold text-zinc-900 dark:text-zinc-50 font-mono">
-                      {formatCurrency(entry.basicSalary)}
-                    </td>
-                    <td className="px-4 py-3.5 text-xs font-semibold text-emerald-500 font-mono">
-                      +{formatCurrency(entry.earnings)}
-                    </td>
-                    <td className="px-4 py-3.5 text-xs font-semibold text-red-500 font-mono">
-                      -{formatCurrency(entry.deductions)}
-                    </td>
-                    <td className="px-4 py-3.5 text-xs font-bold text-[#94cb3d] font-mono">
-                      {formatCurrency(entry.netSalary)}
-                    </td>
-                    <td className="px-4 py-3.5">
-                      <Badge
-                        variant={
-                          entry.status === 'approved'
-                            ? 'success'
-                            : entry.status === 'processed'
-                            ? 'secondary'
-                            : 'brand'
-                        }
-                        className="text-[10px] uppercase font-bold"
-                      >
-                        {entry.status}
-                      </Badge>
-                    </td>
-                    <td className="px-4 py-3.5 text-right whitespace-nowrap">
-                      <div className="flex items-center justify-end gap-1.5">
-                        <div className="relative group">
-                          <Link
-                            href={`/dashboard/accounts/${userId}/payroll/view/${entry.id}`}
-                            className="p-1.5 rounded-md hover:bg-zinc-100 dark:hover:bg-zinc-800 text-emerald-600 transition-colors"
-                          >
-                            <Eye className="h-4 w-4" />
-                          </Link>
-                          <span className="absolute bottom-full mb-1.5 left-1/2 -translate-x-1/2 hidden group-hover:flex items-center px-2 py-1 bg-zinc-900 text-white text-[10px] font-bold rounded shadow-md whitespace-nowrap z-30 pointer-events-none">
-                            View Details
-                          </span>
-                        </div>
-
-                        {entry.status === 'pending' && (
-                          <div className="relative group">
-                            <button
-                              onClick={() => handleApprovePayroll(entry.id, entry.employeeName)}
-                              className="p-1.5 rounded-md hover:bg-zinc-100 dark:hover:bg-zinc-800 text-amber-500 transition-colors"
-                            >
-                              <ShieldCheck className="h-4 w-4" />
-                            </button>
-                            <span className="absolute bottom-full mb-1.5 left-1/2 -translate-x-1/2 hidden group-hover:flex items-center px-2 py-1 bg-zinc-900 text-white text-[10px] font-bold rounded shadow-md whitespace-nowrap z-30 pointer-events-none">
-                              Approve Salary
-                            </span>
-                          </div>
-                        )}
-                      </div>
+                {loading ? (
+                  <tr>
+                    <td colSpan={8} className="px-4 py-8 text-center text-xs text-zinc-500">
+                      Loading monthly payroll...
                     </td>
                   </tr>
-                ))}
+                ) : filteredData.length === 0 ? (
+                  <tr>
+                    <td colSpan={8} className="px-4 py-8 text-center text-xs text-zinc-500">
+                      No payroll records found for {selectedMonthLabel}.
+                    </td>
+                  </tr>
+                ) : (
+                  filteredData.map((entry) => (
+                    <tr key={entry.id} className="hover:bg-zinc-50/60 dark:hover:bg-zinc-950/40 transition-colors">
+                      <td className="px-4 py-3.5">
+                        <p className="text-xs font-bold text-zinc-900 dark:text-zinc-50">{entry.employeeName}</p>
+                        <span className="text-[10px] font-mono text-zinc-500">{entry.employeeId}</span>
+                      </td>
+                      <td className="px-4 py-3.5 text-xs text-zinc-700 dark:text-zinc-300">{entry.department}</td>
+                      <td className="px-4 py-3.5 text-xs font-semibold text-zinc-900 dark:text-zinc-50 font-mono">
+                        {formatCurrency(entry.basicSalary)}
+                      </td>
+                      <td className="px-4 py-3.5 text-xs font-semibold text-emerald-500 font-mono">
+                        +{formatCurrency(entry.earnings)}
+                      </td>
+                      <td className="px-4 py-3.5 text-xs font-semibold text-red-500 font-mono">
+                        -{formatCurrency(entry.deductions)}
+                      </td>
+                      <td className="px-4 py-3.5 text-xs font-bold text-[#94cb3d] font-mono">
+                        {formatCurrency(entry.netSalary)}
+                      </td>
+                      <td className="px-4 py-3.5">
+                        <Badge
+                          variant={
+                            entry.status === 'approved'
+                              ? 'success'
+                              : entry.status === 'processed'
+                              ? 'secondary'
+                              : 'brand'
+                          }
+                          className="text-[10px] uppercase font-bold"
+                        >
+                          {entry.status}
+                        </Badge>
+                      </td>
+                      <td className="px-4 py-3.5 text-right whitespace-nowrap">
+                        <div className="flex items-center justify-end gap-1.5">
+                          <div className="relative group">
+                            <Link
+                              href={`/dashboard/accounts/${userId}/payroll/view/${entry.id}`}
+                              className="p-1.5 rounded-md hover:bg-zinc-100 dark:hover:bg-zinc-800 text-emerald-600 transition-colors"
+                            >
+                              <Eye className="h-4 w-4" />
+                            </Link>
+                            <span className="absolute bottom-full mb-1.5 left-1/2 -translate-x-1/2 hidden group-hover:flex items-center px-2 py-1 bg-zinc-900 text-white text-[10px] font-bold rounded shadow-md whitespace-nowrap z-30 pointer-events-none">
+                              View Details
+                            </span>
+                          </div>
+
+                          {entry.status !== 'approved' && (
+                            <div className="relative group">
+                              <button
+                                onClick={() => handleApprovePayroll(entry.id, entry.employeeName)}
+                                className="p-1.5 rounded-md hover:bg-zinc-100 dark:hover:bg-zinc-800 text-amber-500 transition-colors"
+                              >
+                                <ShieldCheck className="h-4 w-4" />
+                              </button>
+                              <span className="absolute bottom-full mb-1.5 left-1/2 -translate-x-1/2 hidden group-hover:flex items-center px-2 py-1 bg-zinc-900 text-white text-[10px] font-bold rounded shadow-md whitespace-nowrap z-30 pointer-events-none">
+                                Approve Salary
+                              </span>
+                            </div>
+                          )}
+                        </div>
+                      </td>
+                    </tr>
+                  ))
+                )}
               </tbody>
             </table>
           </div>

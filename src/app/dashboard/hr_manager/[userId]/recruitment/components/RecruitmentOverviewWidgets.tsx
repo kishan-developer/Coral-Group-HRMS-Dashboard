@@ -2,7 +2,23 @@
 
 import { Briefcase, Users, UserCheck, Calendar, Send, UserPlus } from 'lucide-react';
 
-export default function RecruitmentOverviewWidgets() {
+interface RecruitmentOverviewWidgetsProps {
+  openJobsCount?: number;
+  totalApplicantsCount?: number;
+  shortlistedCount?: number;
+  interviewsCount?: number;
+  offersCount?: number;
+  hiresCount?: number;
+}
+
+export default function RecruitmentOverviewWidgets({
+  openJobsCount = 0,
+  totalApplicantsCount = 0,
+  shortlistedCount = 0,
+  interviewsCount = 0,
+  offersCount = 0,
+  hiresCount = 0,
+}: RecruitmentOverviewWidgetsProps) {
   return (
     <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
       {/* Open Job Positions */}
@@ -13,7 +29,7 @@ export default function RecruitmentOverviewWidgets() {
           </div>
           <span className="text-xs font-medium text-zinc-500 dark:text-zinc-400">Open Jobs</span>
         </div>
-        <div className="text-2xl font-bold text-zinc-900 dark:text-zinc-100">8</div>
+        <div className="text-2xl font-bold text-zinc-900 dark:text-zinc-100">{openJobsCount}</div>
         <div className="text-xs text-zinc-500 mt-1">Active positions</div>
       </div>
 
@@ -25,7 +41,7 @@ export default function RecruitmentOverviewWidgets() {
           </div>
           <span className="text-xs font-medium text-zinc-500 dark:text-zinc-400">Applicants</span>
         </div>
-        <div className="text-2xl font-bold text-zinc-900 dark:text-zinc-100">156</div>
+        <div className="text-2xl font-bold text-zinc-900 dark:text-zinc-100">{totalApplicantsCount}</div>
         <div className="text-xs text-zinc-500 mt-1">Total candidates</div>
       </div>
 
@@ -37,7 +53,7 @@ export default function RecruitmentOverviewWidgets() {
           </div>
           <span className="text-xs font-medium text-zinc-500 dark:text-zinc-400">Shortlisted</span>
         </div>
-        <div className="text-2xl font-bold text-green-600 dark:text-green-400">24</div>
+        <div className="text-2xl font-bold text-green-600 dark:text-green-400">{shortlistedCount}</div>
         <div className="text-xs text-zinc-500 mt-1">Qualified</div>
       </div>
 
@@ -49,7 +65,7 @@ export default function RecruitmentOverviewWidgets() {
           </div>
           <span className="text-xs font-medium text-zinc-500 dark:text-zinc-400">Interviews</span>
         </div>
-        <div className="text-2xl font-bold text-orange-600 dark:text-orange-400">12</div>
+        <div className="text-2xl font-bold text-orange-600 dark:text-orange-400">{interviewsCount}</div>
         <div className="text-xs text-zinc-500 mt-1">Scheduled</div>
       </div>
 
@@ -61,7 +77,7 @@ export default function RecruitmentOverviewWidgets() {
           </div>
           <span className="text-xs font-medium text-zinc-500 dark:text-zinc-400">Offers</span>
         </div>
-        <div className="text-2xl font-bold text-pink-600 dark:text-pink-400">5</div>
+        <div className="text-2xl font-bold text-pink-600 dark:text-pink-400">{offersCount}</div>
         <div className="text-xs text-zinc-500 mt-1">Released</div>
       </div>
 
@@ -73,7 +89,7 @@ export default function RecruitmentOverviewWidgets() {
           </div>
           <span className="text-xs font-medium text-zinc-500 dark:text-zinc-400">Hires</span>
         </div>
-        <div className="text-2xl font-bold text-teal-600 dark:text-teal-400">3</div>
+        <div className="text-2xl font-bold text-teal-600 dark:text-teal-400">{hiresCount}</div>
         <div className="text-xs text-zinc-500 mt-1">This month</div>
       </div>
     </div>

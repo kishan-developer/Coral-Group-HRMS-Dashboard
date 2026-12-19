@@ -1,14 +1,11 @@
 'use client';
 
-import { useState, useMemo, useEffect } from 'react';
+import { useState, useMemo, useEffect, useCallback } from 'react';
 import {
   ShieldCheck,
   Search,
-  Filter,
   Download,
   RefreshCw,
-  Clock,
-  User,
   Building2,
   AlertTriangle,
   CheckCircle2,
@@ -20,8 +17,6 @@ import {
   FileText,
   SlidersHorizontal,
   X,
-  Zap,
-  ArrowUpRight,
   Activity,
   Copy,
   Terminal,
@@ -31,27 +26,48 @@ import {
 } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
+import axiosInstance from '@/lib/axiosInstance';
 
 export interface AuditLog {
   id: string;
   action: 'create' | 'update' | 'delete' | 'read' | 'login' | 'security';
+  rawAction: string;
   entity: string;
   entityId: string;
   performedBy: string;
   userRole: string;
   userId: string;
   timestamp: string;
-  relativeTime: string;
   ipAddress: string;
   location?: string;
   details: string;
   company: string;
   severity: 'low' | 'medium' | 'high' | 'critical';
-  changes?: { field: string; oldValue: string; newValue: string }[];
+  status: 'success' | 'failure';
+}
+
+function mapAction(raw: string): AuditLog['action'] {
+  const a = String(raw || '').toLowerCase();
+  if (a.includes('create') || a.includes('import')) return 'create';
+  if (a.includes('delete')) return 'delete';
+  if (a.includes('login') || a.includes('logout')) return 'login';
+  if (a.includes('permission') || a.includes('role') || a.includes('password') || a.includes('security')) return 'security';
+  if (a.includes('view') || a.includes('read') || a.includes('export')) return 'read';
+  return 'update';
+}
+
+function mapSeverity(rawAction: string, status?: string): AuditLog['severity'] {
+  if (status === 'failure') return 'critical';
+  const a = String(rawAction || '').toLowerCase();
+  if (a.includes('delete')) return 'critical';
+  if (a.includes('permission') || a.includes('role') || a.includes('salary') || a.includes('password')) return 'high';
+  if (a.includes('update') || a.includes('create') || a.includes('settings')) return 'medium';
+  return 'low';
 }
 
 export default function AuditLogsPage() {
   const [logs, setLogs] = useState<AuditLog[]>([]);
+  const [totalEvents, setTotalEvents] = useState<number>(0);
   const [loading, setLoading] = useState(true);
   const [toast, setToast] = useState<{ message: string; type: 'success' | 'info' | 'warning' } | null>(null);
 
@@ -68,140 +84,48 @@ export default function AuditLogsPage() {
     setTimeout(() => setToast(null), 3500);
   };
 
-  useEffect(() => {
-    // Initializing mock enterprise audit logs dataset
-    const timer = setTimeout(() => {
-      setLogs([
-        {
-          id: 'AUD-89201',
-          action: 'create',
-          entity: 'Company',
-          entityId: 'COMP-789',
-          performedBy: 'Kishan Admin',
-          userRole: 'SuperAdmin',
-          userId: 'USR-001',
-          timestamp: '2026-08-27T08:42:15.000Z',
-          relativeTime: '3 mins ago',
-          ipAddress: '192.168.1.105',
-          location: 'Mumbai, MH, India',
-          details: 'Initialized new corporate subsidiary "Tech Solutions Pvt Ltd" with default HR policies.',
-          company: 'Global Corporate Group',
-          severity: 'medium',
-          changes: [
-            { field: 'companyName', oldValue: 'None', newValue: 'Tech Solutions Pvt Ltd' },
-            { field: 'taxRegistration', oldValue: 'Pending', newValue: 'GSTIN27AAAAA0000A1Z5' },
-          ],
-        },
-        {
-          id: 'AUD-89202',
-          action: 'update',
-          entity: 'User',
-          entityId: 'USR-342',
-          performedBy: 'John Smith',
-          userRole: 'HR Manager',
-          userId: 'USR-042',
-          timestamp: '2026-08-27T08:15:00.000Z',
-          relativeTime: '30 mins ago',
-          ipAddress: '10.0.4.12',
-          location: 'Bengaluru, KA, India',
-          details: 'Elevated user permissions to Senior Accounts Manager role with full payroll access.',
-          company: 'Acme Enterprise',
-          severity: 'high',
-          changes: [
-            { field: 'role', oldValue: 'Accounts Assistant', newValue: 'Senior Accounts Manager' },
-            { field: 'permissions', oldValue: 'read_only', newValue: 'read_write_payroll' },
-          ],
-        },
-        {
-          id: 'AUD-89203',
-          action: 'delete',
-          entity: 'Employee',
-          entityId: 'EMP-905',
-          performedBy: 'Kishan Admin',
-          userRole: 'SuperAdmin',
-          userId: 'USR-001',
-          timestamp: '2026-08-27T07:50:22.000Z',
-          relativeTime: '55 mins ago',
-          ipAddress: '192.168.1.105',
-          location: 'Mumbai, MH, India',
-          details: 'Terminated employee record following offboarding clearance.',
-          company: 'Acme Enterprise',
-          severity: 'critical',
-          changes: [
-            { field: 'status', oldValue: 'Active', newValue: 'Terminated' },
-            { field: 'accessRevoked', oldValue: 'False', newValue: 'True' },
-          ],
-        },
-        {
-          id: 'AUD-89204',
-          action: 'create',
-          entity: 'Role',
-          entityId: 'ROL-104',
-          performedBy: 'Kishan Admin',
-          userRole: 'SuperAdmin',
-          userId: 'USR-001',
-          timestamp: '2026-08-27T06:30:10.000Z',
-          relativeTime: '2 hours ago',
-          ipAddress: '192.168.1.105',
-          location: 'Mumbai, MH, India',
-          details: 'Configured custom security role "Auditor Level 2" with read-only master log view.',
-          company: 'Global Corporate Group',
-          severity: 'low',
-        },
-        {
-          id: 'AUD-89205',
-          action: 'read',
-          entity: 'Payroll',
-          entityId: 'PAY-2026-08',
-          performedBy: 'Priya Sharma',
-          userRole: 'Accounts Officer',
-          userId: 'USR-088',
-          timestamp: '2026-08-27T05:12:40.000Z',
-          relativeTime: '3 hours ago',
-          ipAddress: '172.16.0.45',
-          location: 'Delhi, DL, India',
-          details: 'Exported monthly salary ledger & TDS statutory tax calculation document.',
-          company: 'Acme Enterprise',
-          severity: 'low',
-        },
-        {
-          id: 'AUD-89206',
-          action: 'security',
-          entity: 'AccessControl',
-          entityId: 'SEC-991',
-          performedBy: 'Security Bot',
-          userRole: 'Automated System',
-          userId: 'SYS-BOT',
-          timestamp: '2026-08-27T03:00:00.000Z',
-          relativeTime: '5 hours ago',
-          ipAddress: '127.0.0.1',
-          location: 'Cloud Server',
-          details: 'Automated 2FA enforcement scan completed for 250 enterprise employee accounts.',
-          company: 'All Companies',
-          severity: 'low',
-        },
-        {
-          id: 'AUD-89207',
-          action: 'login',
-          entity: 'UserSession',
-          entityId: 'SES-7781',
-          performedBy: 'Amit Kumar',
-          userRole: 'HR Manager',
-          userId: 'USR-019',
-          timestamp: '2026-08-27T01:20:15.000Z',
-          relativeTime: '7 hours ago',
-          ipAddress: '49.36.12.89',
-          location: 'Pune, MH, India',
-          details: 'Successful login via OAuth2 single sign-on with biometric challenge.',
-          company: 'Tech Solutions Pvt Ltd',
-          severity: 'low',
-        },
-      ]);
+  const fetchLogs = useCallback(async () => {
+    setLoading(true);
+    try {
+      const res = await axiosInstance.get('/access-control/logs', {
+        params: { page: 1, limit: 100 },
+      });
+      const rawLogs = Array.isArray(res.data?.data) ? res.data.data : [];
+      const mapped: AuditLog[] = rawLogs.map((item: any) => {
+        const rawAction = String(item.action || 'update');
+        const status: 'success' | 'failure' = item.status === 'failure' ? 'failure' : 'success';
+        return {
+          id: String(item._id || item.id),
+          action: mapAction(rawAction),
+          rawAction,
+          entity: item.entityType || item.module || 'System',
+          entityId: item.entityId || '—',
+          performedBy: item.userId || 'System',
+          userRole: item.module || 'System',
+          userId: item.userId || '—',
+          timestamp: item.createdAt || new Date().toISOString(),
+          ipAddress: item.ipAddress || '—',
+          location: item.userAgent ? String(item.userAgent).slice(0, 32) : '—',
+          details: item.description || `${rawAction} on ${item.module || 'system'}`,
+          company: item.companyId || '—',
+          severity: mapSeverity(rawAction, status),
+          status,
+        };
+      });
+      setLogs(mapped);
+      setTotalEvents(Number(res.data?.pagination?.total ?? mapped.length));
+    } catch (error) {
+      console.error('Error fetching audit logs:', error);
+      setLogs([]);
+      setTotalEvents(0);
+    } finally {
       setLoading(false);
-    }, 400);
-
-    return () => clearTimeout(timer);
+    }
   }, []);
+
+  useEffect(() => {
+    fetchLogs();
+  }, [fetchLogs]);
 
   // Filter logic
   const filteredLogs = useMemo(() => {
@@ -226,7 +150,7 @@ export default function AuditLogsPage() {
       } else if (selectedTab === 'access') {
         matchesTab = ['login', 'read'].includes(log.action);
       } else if (selectedTab === 'financial') {
-        matchesTab = log.entity === 'Payroll';
+        matchesTab = log.entity.toLowerCase().includes('payroll');
       } else if (selectedTab === 'security') {
         matchesTab = log.action === 'security' || log.severity === 'high' || log.severity === 'critical';
       }
@@ -235,16 +159,55 @@ export default function AuditLogsPage() {
     });
   }, [logs, searchTerm, filterAction, filterEntity, filterSeverity, selectedTab]);
 
+  const modificationsCount = useMemo(
+    () => logs.filter((l) => ['create', 'update', 'delete'].includes(l.action)).length,
+    [logs]
+  );
+
+  const criticalCount = useMemo(
+    () => logs.filter((l) => l.severity === 'critical').length,
+    [logs]
+  );
+
+  const successRate = useMemo(() => {
+    if (logs.length === 0) return '0%';
+    const ok = logs.filter((l) => l.status === 'success').length;
+    return `${((ok / logs.length) * 100).toFixed(1)}%`;
+  }, [logs]);
+
   const handleExportLogs = () => {
-    showToast('Exporting filtered audit log records to CSV file...', 'success');
+    if (filteredLogs.length === 0) {
+      showToast('No audit logs available to export', 'warning');
+      return;
+    }
+    const headers = ['ID', 'Timestamp', 'Action', 'Entity', 'Entity ID', 'User', 'Company', 'Details', 'IP Address', 'Severity'];
+    const escape = (v: unknown) => `"${String(v ?? '').replace(/"/g, '""')}"`;
+    const rows = filteredLogs.map((l) => [
+      l.id,
+      l.timestamp,
+      l.rawAction,
+      l.entity,
+      l.entityId,
+      l.performedBy,
+      l.company,
+      l.details,
+      l.ipAddress,
+      l.severity,
+    ]);
+    const csv = [headers.join(','), ...rows.map((r) => r.map(escape).join(','))].join('\n');
+    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `audit-logs-${new Date().toISOString().slice(0, 10)}.csv`;
+    a.click();
+    URL.revokeObjectURL(url);
+    showToast('Audit log CSV exported', 'success');
   };
 
-  const handleRefresh = () => {
-    setLoading(true);
-    setTimeout(() => {
-      setLoading(false);
-      showToast('Audit trail synchronized with master database server.', 'info');
-    }, 500);
+  const handleRefresh = async () => {
+    await fetchLogs();
+    showToast('Audit trail synchronized with database.', 'info');
   };
 
   const copyToClipboard = (text: string) => {
@@ -328,12 +291,13 @@ export default function AuditLogsPage() {
       {/* Toast Alert Notification */}
       {toast && (
         <div
-          className={`fixed top-5 right-5 z-50 px-5 py-3.5 rounded-xl shadow-2xl text-white font-medium flex items-center gap-3 transition-all duration-300 backdrop-blur-md border ${toast.type === 'success'
-            ? 'bg-emerald-600/95 border-emerald-500 shadow-emerald-900/20'
-            : toast.type === 'warning'
+          className={`fixed top-5 right-5 z-50 px-5 py-3.5 rounded-xl shadow-2xl text-white font-medium flex items-center gap-3 transition-all duration-300 backdrop-blur-md border ${
+            toast.type === 'success'
+              ? 'bg-emerald-600/95 border-emerald-500 shadow-emerald-900/20'
+              : toast.type === 'warning'
               ? 'bg-amber-600/95 border-amber-500 shadow-amber-900/20'
               : 'bg-zinc-900/95 border-zinc-700 shadow-zinc-900/40'
-            }`}
+          }`}
         >
           <CheckCircle2 className="h-5 w-5 shrink-0 text-white animate-pulse" />
           <span className="text-xs font-semibold tracking-wide">{toast.message}</span>
@@ -398,10 +362,11 @@ export default function AuditLogsPage() {
             </div>
           </div>
           <div className="mt-3">
-            <h3 className="text-2xl font-extrabold text-zinc-900 dark:text-zinc-50 tracking-tight">1,428</h3>
-            <span className="text-[11px] font-semibold text-emerald-600 dark:text-emerald-400 flex items-center gap-1 mt-1">
-              <ArrowUpRight className="h-3 w-3" />
-              +8.4% vs yesterday
+            <h3 className="text-2xl font-extrabold text-zinc-900 dark:text-zinc-50 tracking-tight">
+              {totalEvents.toLocaleString('en-IN')}
+            </h3>
+            <span className="text-[11px] font-semibold text-zinc-500 mt-1 block">
+              Recorded in database
             </span>
           </div>
         </div>
@@ -416,9 +381,11 @@ export default function AuditLogsPage() {
             </div>
           </div>
           <div className="mt-3">
-            <h3 className="text-2xl font-extrabold text-zinc-900 dark:text-zinc-50 tracking-tight">14</h3>
+            <h3 className="text-2xl font-extrabold text-zinc-900 dark:text-zinc-50 tracking-tight">
+              {modificationsCount}
+            </h3>
             <span className="text-[11px] font-semibold text-zinc-500 mt-1 block">
-              Roles & Company Changes
+              Create, Update & Delete Events
             </span>
           </div>
         </div>
@@ -433,9 +400,11 @@ export default function AuditLogsPage() {
             </div>
           </div>
           <div className="mt-3">
-            <h3 className="text-2xl font-extrabold text-zinc-900 dark:text-zinc-50 tracking-tight">1</h3>
+            <h3 className="text-2xl font-extrabold text-zinc-900 dark:text-zinc-50 tracking-tight">
+              {criticalCount}
+            </h3>
             <span className="text-[11px] font-semibold text-red-500 mt-1 block">
-              Employee Offboarding Audit
+              High-Risk / Failure Traces
             </span>
           </div>
         </div>
@@ -443,16 +412,18 @@ export default function AuditLogsPage() {
         <div className="bg-white dark:bg-zinc-900 rounded-2xl p-4 border border-zinc-200/80 dark:border-zinc-800 shadow-sm hover:shadow-md transition-all group">
           <div className="flex items-center justify-between">
             <span className="text-[11px] font-semibold uppercase tracking-wider text-zinc-500">
-              Active SuperAdmin Monitoring
+              Success Event Rate
             </span>
             <div className="p-2 rounded-xl bg-emerald-50 dark:bg-emerald-950/50 text-emerald-600 dark:text-emerald-400 group-hover:scale-110 transition-transform">
               <ShieldCheck className="h-4 w-4" />
             </div>
           </div>
           <div className="mt-3">
-            <h3 className="text-2xl font-extrabold text-zinc-900 dark:text-zinc-50 tracking-tight">99.9%</h3>
+            <h3 className="text-2xl font-extrabold text-zinc-900 dark:text-zinc-50 tracking-tight">
+              {successRate}
+            </h3>
             <span className="text-[11px] font-semibold text-emerald-600 dark:text-emerald-400 mt-1 block">
-              Zero Unauthorized Access
+              Based on {logs.length} fetched logs
             </span>
           </div>
         </div>
@@ -473,17 +444,19 @@ export default function AuditLogsPage() {
             <button
               key={tab.id}
               onClick={() => setSelectedTab(tab.id as typeof selectedTab)}
-              className={`flex items-center gap-2 px-4 py-3 text-xs font-bold tracking-wide transition-all border-b-2 whitespace-nowrap ${isActive
-                ? 'border-[#94cb3d] text-[#94cb3d] bg-[#94cb3d]/5 rounded-t-xl'
-                : 'border-transparent text-zinc-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-200 hover:bg-zinc-100/60 dark:hover:bg-zinc-850 rounded-t-xl'
-                }`}
+              className={`flex items-center gap-2 px-4 py-3 text-xs font-bold tracking-wide transition-all border-b-2 whitespace-nowrap ${
+                isActive
+                  ? 'border-[#94cb3d] text-[#94cb3d] bg-[#94cb3d]/5 rounded-t-xl'
+                  : 'border-transparent text-zinc-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-200 hover:bg-zinc-100/60 dark:hover:bg-zinc-850 rounded-t-xl'
+              }`}
             >
               <Icon className={`h-4 w-4 ${isActive ? 'text-[#94cb3d]' : 'text-zinc-400'}`} />
               <span>{tab.label}</span>
               {tab.count !== undefined && (
                 <span
-                  className={`text-[10px] px-2 py-0.5 rounded-full font-extrabold ${isActive ? 'bg-[#94cb3d] text-zinc-950' : 'bg-zinc-200 dark:bg-zinc-800 text-zinc-600 dark:text-zinc-300'
-                    }`}
+                  className={`text-[10px] px-2 py-0.5 rounded-full font-extrabold ${
+                    isActive ? 'bg-[#94cb3d] text-zinc-950' : 'bg-zinc-200 dark:bg-zinc-800 text-zinc-600 dark:text-zinc-300'
+                  }`}
                 >
                   {tab.count}
                 </span>
@@ -614,7 +587,7 @@ export default function AuditLogsPage() {
                   <th className="py-3.5 px-4">Performed By</th>
                   <th className="py-3.5 px-4">Company</th>
                   <th className="py-3.5 px-4">Event Details</th>
-                  <th className="py-3.5 px-4">IP & Location</th>
+                  <th className="py-3.5 px-4">IP & Agent</th>
                   <th className="py-3.5 px-4 text-center">Severity</th>
                   <th className="py-3.5 px-6 text-right">Inspect</th>
                 </tr>
@@ -625,7 +598,7 @@ export default function AuditLogsPage() {
                     <td colSpan={9} className="py-12 text-center text-zinc-500 dark:text-zinc-400">
                       <div className="flex flex-col items-center justify-center gap-2">
                         <Info className="h-8 w-8 text-zinc-400" />
-                        <p className="font-semibold">No audit logs match your search criteria.</p>
+                        <p className="font-semibold">No audit log records found</p>
                       </div>
                     </td>
                   </tr>
@@ -640,7 +613,7 @@ export default function AuditLogsPage() {
                         <div className="flex flex-col">
                           <div className="flex items-center gap-1.5">
                             <span className="font-mono font-bold text-zinc-900 dark:text-zinc-100 group-hover:text-[#94cb3d] transition-colors">
-                              {log.id}
+                              {log.id.slice(0, 12)}
                             </span>
                             <button
                               onClick={(e) => {
@@ -654,7 +627,7 @@ export default function AuditLogsPage() {
                             </button>
                           </div>
                           <span className="text-[10px] text-zinc-400 mt-0.5">
-                            {new Date(log.timestamp).toLocaleString()} ({log.relativeTime})
+                            {new Date(log.timestamp).toLocaleString()}
                           </span>
                         </div>
                       </td>
@@ -718,8 +691,8 @@ export default function AuditLogsPage() {
                   <h3 className="text-sm font-bold text-zinc-900 dark:text-zinc-100">
                     Audit Event Trace Details: {selectedLog.id}
                   </h3>
-                  <p className="text-[11px] text-zinc-400">Recorded: {selectedLog.timestamp}</p>
-                </div> 
+                  <p className="text-[11px] text-zinc-400">Recorded: {new Date(selectedLog.timestamp).toLocaleString()}</p>
+                </div>
               </div>
               <button
                 onClick={() => setSelectedLog(null)}
@@ -733,7 +706,9 @@ export default function AuditLogsPage() {
               <div className="grid grid-cols-2 gap-4 p-4 rounded-xl bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800">
                 <div>
                   <span className="text-zinc-400 text-[10px] uppercase font-bold tracking-wider">Target Entity</span>
-                  <p className="text-sm font-bold text-zinc-900 dark:text-zinc-100 mt-0.5">{selectedLog.entity} ({selectedLog.entityId})</p>
+                  <p className="text-sm font-bold text-zinc-900 dark:text-zinc-100 mt-0.5">
+                    {selectedLog.entity} ({selectedLog.entityId})
+                  </p>
                 </div>
                 <div>
                   <span className="text-zinc-400 text-[10px] uppercase font-bold tracking-wider">Action Conducted</span>
@@ -741,11 +716,15 @@ export default function AuditLogsPage() {
                 </div>
                 <div>
                   <span className="text-zinc-400 text-[10px] uppercase font-bold tracking-wider">Actor / User</span>
-                  <p className="text-sm font-bold text-zinc-900 dark:text-zinc-100 mt-0.5">{selectedLog.performedBy} ({selectedLog.userRole})</p>
+                  <p className="text-sm font-bold text-zinc-900 dark:text-zinc-100 mt-0.5">
+                    {selectedLog.performedBy} ({selectedLog.userRole})
+                  </p>
                 </div>
                 <div>
-                  <span className="text-zinc-400 text-[10px] uppercase font-bold tracking-wider">IP Address & Geo</span>
-                  <p className="text-sm font-mono font-bold text-zinc-900 dark:text-zinc-100 mt-0.5">{selectedLog.ipAddress} ({selectedLog.location})</p>
+                  <span className="text-zinc-400 text-[10px] uppercase font-bold tracking-wider">IP Address</span>
+                  <p className="text-sm font-mono font-bold text-zinc-900 dark:text-zinc-100 mt-0.5">
+                    {selectedLog.ipAddress}
+                  </p>
                 </div>
               </div>
 
@@ -755,32 +734,6 @@ export default function AuditLogsPage() {
                   {selectedLog.details}
                 </p>
               </div>
-
-              {selectedLog.changes && selectedLog.changes.length > 0 && (
-                <div>
-                  <span className="text-zinc-400 text-[10px] uppercase font-bold tracking-wider">Field Changes Audit Diff</span>
-                  <div className="mt-1 border border-zinc-200 dark:border-zinc-800 rounded-xl overflow-hidden">
-                    <table className="w-full text-left font-mono text-[11px]">
-                      <thead className="bg-zinc-100 dark:bg-zinc-800 text-zinc-500">
-                        <tr>
-                          <th className="py-2 px-3">Field</th>
-                          <th className="py-2 px-3">Old Value</th>
-                          <th className="py-2 px-3">New Value</th>
-                        </tr>
-                      </thead>
-                      <tbody className="divide-y divide-zinc-200 dark:divide-zinc-800">
-                        {selectedLog.changes.map((change, idx) => (
-                          <tr key={idx}>
-                            <td className="py-2 px-3 font-bold text-zinc-800 dark:text-zinc-200">{change.field}</td>
-                            <td className="py-2 px-3 text-red-500 line-through bg-red-500/5">{change.oldValue}</td>
-                            <td className="py-2 px-3 text-emerald-500 font-bold bg-emerald-500/5">{change.newValue}</td>
-                          </tr>
-                        ))}
-                      </tbody>
-                    </table>
-                  </div>
-                </div>
-              )}
 
               <div className="flex items-center justify-end gap-2 pt-2 border-t border-zinc-100 dark:border-zinc-800">
                 <Button

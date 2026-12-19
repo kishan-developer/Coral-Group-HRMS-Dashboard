@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useEffect } from 'react';
+import { Fragment, useState, useEffect, useCallback } from 'react';
 import { useParams } from 'next/navigation';
 import {
   Clock,
@@ -10,41 +10,114 @@ import {
   Square,
   MapPin,
   RefreshCw,
+  ArrowRightLeft,
+  Plus,
+  Trash2,
+  Settings2,
+  ExternalLink,
+  Navigation,
+  X,
 } from 'lucide-react';
 import { Card, CardContent } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import axiosInstance from '@/lib/axiosInstance';
 
+interface GeoPoint {
+  latitude?: number;
+  longitude?: number;
+  address?: string;
+}
+
+interface AttendanceSession {
+  _id?: string;
+  sessionNumber: number;
+  checkInTime: string;
+  checkInTimestamp?: string;
+  checkInSiteId?: string;
+  checkInSiteName?: string;
+  checkInLocation?: GeoPoint;
+  checkOutTime?: string;
+  checkOutTimestamp?: string;
+  checkOutSiteId?: string;
+  checkOutSiteName?: string;
+  checkOutLocation?: GeoPoint;
+  durationMinutes?: number;
+  isCrossSite?: boolean;
+  notes?: string;
+}
+
+interface WorkLocationOption {
+  id: string;
+  name: string;
+  code?: string;
+  address: string;
+  latitude: number;
+  longitude: number;
+  radius: number;
+  slotHint?: 'any' | 'morning' | 'afternoon' | 'evening';
+}
+
 interface LiveAttendanceRecord {
-  _id: string;
-  date: string;
+  _id?: string;
+  date?: string;
   punchInTime?: string;
   punchOutTime?: string;
   totalHours?: number;
   status: string;
-  punchInLocation?: {
-    latitude?: number;
-    longitude?: number;
-    address?: string;
+  punchInLocation?: GeoPoint;
+  punchOutLocation?: GeoPoint;
+  sessions?: AttendanceSession[];
+  sessionsCount?: number;
+  crossSiteCount?: number;
+  sitesVisited?: string[];
+  activeSession?: AttendanceSession | null;
+  completedSessions?: number;
+  remainingSessions?: number;
+  maxSessions?: number;
+  officeHours?: {
+    start: string;
+    end: string;
+    startHour: number;
+    endHour: number;
+    isWithinWindow: boolean;
   };
 }
 
-const formatTime = (iso?: string) => {
-  if (!iso) return '-';
-  const d = new Date(iso);
-  if (isNaN(d.getTime())) return iso;
+const formatTime = (isoOrClock?: string) => {
+  if (!isoOrClock) return '—';
+  if (/^\d{1,2}:\d{2}\s*(AM|PM)$/i.test(isoOrClock.trim())) return isoOrClock;
+  const d = new Date(isoOrClock);
+  if (isNaN(d.getTime())) return isoOrClock;
   return d.toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' });
 };
 
 const formatHours = (hours?: number) => {
-  if (typeof hours !== 'number' || isNaN(hours) || hours <= 0) return '-';
+  if (typeof hours !== 'number' || isNaN(hours) || hours <= 0) return '—';
   const h = Math.floor(hours);
   const m = Math.round((hours - h) * 60);
   return `${h}h ${m.toString().padStart(2, '0')}m`;
 };
 
-const getBrowserCoords = (): Promise<{ latitude: number; longitude: number; address: string }> =>
+const formatMins = (mins?: number) => {
+  if (!mins || mins <= 0) return 'Active';
+  const h = Math.floor(mins / 60);
+  const m = mins % 60;
+  return h > 0 ? `${h}h ${String(m).padStart(2, '0')}m` : `${m}m`;
+};
+
+const getMapsUrl = (loc?: GeoPoint) => {
+  if (
+    loc?.latitude != null &&
+    loc?.longitude != null &&
+    (loc.latitude !== 0 || loc.longitude !== 0)
+  ) {
+    return `https://www.google.com/maps?q=${loc.latitude},${loc.longitude}`;
+  }
+  return null;
+};
+
+const getBrowserCoords = (): Promise<{ latitude: number; longitude: number; gpsCaptured: boolean }> =>
   new Promise((resolve) => {
     if (typeof navigator !== 'undefined' && navigator.geolocation) {
       navigator.geolocation.getCurrentPosition(
@@ -52,24 +125,16 @@ const getBrowserCoords = (): Promise<{ latitude: number; longitude: number; addr
           resolve({
             latitude: pos.coords.latitude,
             longitude: pos.coords.longitude,
-            address: `Web GPS (${pos.coords.latitude.toFixed(4)}, ${pos.coords.longitude.toFixed(4)})`,
+            gpsCaptured: true,
           });
         },
         () => {
-          resolve({
-            latitude: 28.6139,
-            longitude: 77.209,
-            address: 'Web Dashboard Check-In',
-          });
+          resolve({ latitude: 0, longitude: 0, gpsCaptured: false });
         },
-        { timeout: 5000 }
+        { enableHighAccuracy: true, timeout: 6000 }
       );
     } else {
-      resolve({
-        latitude: 28.6139,
-        longitude: 77.209,
-        address: 'Web Dashboard Check-In',
-      });
+      resolve({ latitude: 0, longitude: 0, gpsCaptured: false });
     }
   });
 
@@ -79,26 +144,43 @@ export default function EmployeeAttendancePage() {
 
   const [attendance, setAttendance] = useState<LiveAttendanceRecord[]>([]);
   const [todayRecord, setTodayRecord] = useState<LiveAttendanceRecord | null>(null);
+  const [locations, setLocations] = useState<WorkLocationOption[]>([]);
+  const [selectedSiteId, setSelectedSiteId] = useState<string>('');
+  const [customSiteName, setCustomSiteName] = useState('');
+  const [punchNote, setPunchNote] = useState('');
+
   const [loading, setLoading] = useState(true);
   const [punching, setPunching] = useState(false);
   const [statusFilter, setStatusFilter] = useState<string>('all');
+  const [expandedRowId, setExpandedRowId] = useState<string | null>(null);
   const [toast, setToast] = useState<{ message: string; type: 'success' | 'error' } | null>(null);
 
-  useEffect(() => {
-    fetchAttendance();
-  }, [userId]);
+  // Manage Locations Modal state
+  const [manageLocationsOpen, setManageLocationsOpen] = useState(false);
+  const [locForm, setLocForm] = useState({
+    name: '',
+    code: '',
+    address: '',
+    latitude: '',
+    longitude: '',
+    radius: '250',
+    slotHint: 'any' as 'any' | 'morning' | 'afternoon' | 'evening',
+  });
+  const [savingLoc, setSavingLoc] = useState(false);
+  const [capturingGps, setCapturingGps] = useState(false);
 
   const showToast = (message: string, type: 'success' | 'error') => {
     setToast({ message, type });
-    setTimeout(() => setToast(null), 3500);
+    setTimeout(() => setToast(null), 4000);
   };
 
-  const fetchAttendance = async () => {
+  const fetchAll = useCallback(async () => {
     setLoading(true);
     try {
-      const [todayRes, recordsRes] = await Promise.allSettled([
+      const [todayRes, recordsRes, locRes] = await Promise.allSettled([
         axiosInstance.get(`/mobile/attendance/today-status/${userId}`),
         axiosInstance.get(`/mobile/attendance/records/${userId}`),
+        axiosInstance.get('/mobile/allowed-locations'),
       ]);
 
       if (todayRes.status === 'fulfilled' && todayRes.value.data?.success) {
@@ -109,51 +191,207 @@ export default function EmployeeAttendancePage() {
         const list = recordsRes.value.data.data;
         setAttendance(Array.isArray(list) ? list : []);
       }
+
+      if (locRes.status === 'fulfilled' && locRes.value.data?.success) {
+        const list: WorkLocationOption[] = Array.isArray(locRes.value.data.data)
+          ? locRes.value.data.data
+          : [];
+        setLocations(list);
+        setSelectedSiteId((prev) => prev || list[0]?.id || 'custom');
+      }
     } catch (error) {
       console.error('Error fetching live attendance:', error);
     } finally {
       setLoading(false);
     }
+  }, [userId]);
+
+  useEffect(() => {
+    fetchAll();
+  }, [fetchAll]);
+
+  const todaySessions = todayRecord?.sessions || [];
+  const activeSession =
+    todayRecord?.activeSession ||
+    [...todaySessions].reverse().find((s) => !s.checkOutTime) ||
+    null;
+  const maxSessions = todayRecord?.maxSessions || 5;
+  const sessionsUsed = todaySessions.length;
+  const remainingSessions = Math.max(0, maxSessions - sessionsUsed);
+  const isCheckedIn = Boolean(activeSession);
+  const maxReached = !isCheckedIn && sessionsUsed >= maxSessions;
+
+  // Office hours 09:00 AM - 08:00 PM
+  const nowHour = new Date().getHours();
+  const isWithinOfficeHours =
+    todayRecord?.officeHours?.isWithinWindow ?? (nowHour >= 9 && nowHour < 20);
+
+  const selectedSiteObj = locations.find((l) => l.id === selectedSiteId);
+  const effectiveSiteName =
+    selectedSiteId === 'custom'
+      ? customSiteName.trim() || 'Custom Field Site'
+      : selectedSiteObj?.name || 'Primary Office';
+
+  const isCrossSitePending =
+    isCheckedIn &&
+    Boolean(activeSession?.checkInSiteName) &&
+    activeSession!.checkInSiteName!.trim().toLowerCase() !==
+      effectiveSiteName.trim().toLowerCase();
+
+  const buildPunchPayload = async (switchSite = false) => {
+    const gps = await getBrowserCoords();
+    const lat = gps.gpsCaptured ? gps.latitude : selectedSiteObj?.latitude || 0;
+    const lng = gps.gpsCaptured ? gps.longitude : selectedSiteObj?.longitude || 0;
+    const address =
+      selectedSiteId === 'custom'
+        ? customSiteName.trim() ||
+          (gps.gpsCaptured
+            ? `GPS (${lat.toFixed(4)}, ${lng.toFixed(4)})`
+            : 'Custom Field Location')
+        : selectedSiteObj
+        ? `${selectedSiteObj.name} — ${selectedSiteObj.address}`
+        : `GPS (${lat.toFixed(4)}, ${lng.toFixed(4)})`;
+
+    return {
+      latitude: lat,
+      longitude: lng,
+      address,
+      siteId: selectedSiteId !== 'custom' ? selectedSiteId : undefined,
+      siteName: effectiveSiteName,
+      notes: punchNote.trim() || undefined,
+      switchSite,
+    };
   };
 
-  const isCheckedIn = Boolean(todayRecord?.punchInTime && !todayRecord?.punchOutTime);
-  const isCompletedToday = Boolean(todayRecord?.punchInTime && todayRecord?.punchOutTime);
-
-  const handlePunchToggle = async () => {
-    if (isCompletedToday) {
-      showToast('You have already completed check-in and check-out for today.', 'success');
+  const handlePunchIn = async (switchSite = false) => {
+    if (selectedSiteId === 'custom' && !customSiteName.trim()) {
+      showToast('Please enter a custom site name or select a saved location.', 'error');
       return;
     }
 
     setPunching(true);
     try {
-      const coords = await getBrowserCoords();
-      if (!isCheckedIn) {
-        const res = await axiosInstance.post('/mobile/check-in-with-location', coords);
-        if (res.data?.success) {
-          showToast(res.data.message || 'Checked in successfully!', 'success');
-          await fetchAttendance();
-        } else {
-          showToast(res.data?.message || 'Check-in failed', 'error');
-        }
+      const payload = await buildPunchPayload(switchSite);
+      const res = await axiosInstance.post('/mobile/check-in-with-location', payload);
+      if (res.data?.success) {
+        showToast(res.data.message || 'Checked in successfully!', 'success');
+        setPunchNote('');
+        await fetchAll();
       } else {
-        const res = await axiosInstance.post('/mobile/check-out-with-location', coords);
-        if (res.data?.success) {
-          showToast(res.data.message || 'Checked out successfully!', 'success');
-          await fetchAttendance();
-        } else {
-          showToast(res.data?.message || 'Check-out failed', 'error');
-        }
+        showToast(res.data?.message || 'Check-in failed', 'error');
       }
     } catch (err: any) {
       const msg =
         err?.response?.data?.error?.message ||
         err?.response?.data?.message ||
         err?.message ||
-        'Punch request failed';
+        'Punch-in request failed';
       showToast(msg, 'error');
     } finally {
       setPunching(false);
+    }
+  };
+
+  const handlePunchOut = async () => {
+    if (selectedSiteId === 'custom' && !customSiteName.trim()) {
+      showToast('Please enter a custom punch-out site name or pick a saved location.', 'error');
+      return;
+    }
+
+    setPunching(true);
+    try {
+      const payload = await buildPunchPayload(false);
+      const res = await axiosInstance.post('/mobile/check-out-with-location', payload);
+      if (res.data?.success) {
+        showToast(res.data.message || 'Checked out successfully!', 'success');
+        setPunchNote('');
+        await fetchAll();
+      } else {
+        showToast(res.data?.message || 'Check-out failed', 'error');
+      }
+    } catch (err: any) {
+      const msg =
+        err?.response?.data?.error?.message ||
+        err?.response?.data?.message ||
+        err?.message ||
+        'Punch-out request failed';
+      showToast(msg, 'error');
+    } finally {
+      setPunching(false);
+    }
+  };
+
+  const handleCaptureCurrentGpsForForm = async () => {
+    setCapturingGps(true);
+    const gps = await getBrowserCoords();
+    setCapturingGps(false);
+    if (gps.gpsCaptured) {
+      setLocForm((prev) => ({
+        ...prev,
+        latitude: gps.latitude.toFixed(6),
+        longitude: gps.longitude.toFixed(6),
+      }));
+      showToast('Current GPS coordinates captured!', 'success');
+    } else {
+      showToast('Could not access browser GPS. You can enter coordinates manually.', 'error');
+    }
+  };
+
+  const handleAddLocation = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!locForm.name.trim()) return;
+    setSavingLoc(true);
+    try {
+      const res = await axiosInstance.post('/mobile/allowed-locations', {
+        name: locForm.name.trim(),
+        code: locForm.code.trim() || undefined,
+        address: locForm.address.trim() || locForm.name.trim(),
+        latitude: Number(locForm.latitude) || 0,
+        longitude: Number(locForm.longitude) || 0,
+        radius: Number(locForm.radius) || 250,
+        slotHint: locForm.slotHint,
+      });
+      if (res.data?.success) {
+        showToast(res.data.message || 'Work location added!', 'success');
+        setLocForm({
+          name: '',
+          code: '',
+          address: '',
+          latitude: '',
+          longitude: '',
+          radius: '250',
+          slotHint: 'any',
+        });
+        await fetchAll();
+        if (res.data.data?.id) {
+          setSelectedSiteId(res.data.data.id);
+        }
+      }
+    } catch (err: any) {
+      showToast(
+        err?.response?.data?.error?.message || err?.response?.data?.message || 'Failed to add location',
+        'error'
+      );
+    } finally {
+      setSavingLoc(false);
+    }
+  };
+
+  const handleDeleteLocation = async (id: string) => {
+    try {
+      const res = await axiosInstance.delete(`/mobile/allowed-locations/${id}`);
+      if (res.data?.success) {
+        showToast(res.data.message || 'Location removed', 'success');
+        if (selectedSiteId === id) {
+          setSelectedSiteId(locations.find((l) => l.id !== id)?.id || 'custom');
+        }
+        await fetchAll();
+      }
+    } catch (err: any) {
+      showToast(
+        err?.response?.data?.error?.message || 'Failed to remove location',
+        'error'
+      );
     }
   };
 
@@ -163,10 +401,10 @@ export default function EmployeeAttendancePage() {
   });
 
   const totalPresent = attendance.filter(
-    (a) => (a.status || '').toLowerCase() === 'present'
+    (a) => (a.status || '').toLowerCase() === 'present' || (a.status || '').toLowerCase() === 'late'
   ).length;
   const totalHalfDay = attendance.filter(
-    (a) => (a.status || '').toLowerCase() === 'half day'
+    (a) => (a.status || '').toLowerCase() === 'half-day' || (a.status || '').toLowerCase() === 'half day'
   ).length;
 
   return (
@@ -174,7 +412,7 @@ export default function EmployeeAttendancePage() {
       {/* Toast Notification */}
       {toast && (
         <div
-          className={`fixed top-4 right-4 z-50 px-4 py-3 rounded-xl shadow-lg text-white text-xs flex items-center gap-2 ${
+          className={`fixed top-4 right-4 z-50 px-4 py-3 rounded-sm shadow-lg text-white text-xs flex items-center gap-2 max-w-md ${
             toast.type === 'success' ? 'bg-[#94cb3d]' : 'bg-red-600'
           }`}
         >
@@ -188,104 +426,388 @@ export default function EmployeeAttendancePage() {
       )}
 
       {/* Header Banner */}
-      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 bg-white dark:bg-zinc-900 p-6 rounded-xl border border-zinc-200/80 dark:border-zinc-800 shadow-sm">
+      <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4 bg-white dark:bg-zinc-900 p-6 rounded-sm border border-zinc-200/80 dark:border-zinc-800 shadow-sm">
         <div>
           <div className="flex flex-wrap items-center gap-2">
             <h1 className="text-xl text-zinc-900 dark:text-zinc-50 tracking-tight flex items-center gap-2">
               <Clock className="h-5 w-5 text-[#94cb3d]" />
-              My Attendance & Live Punch Clock
+              Multi-Site Attendance &amp; Live Punch Clock
             </h1>
-            <Badge variant="brand">{totalPresent} Days Present</Badge>
+            <Badge variant="brand">09:00 AM – 08:00 PM</Badge>
+            <Badge variant={isWithinOfficeHours ? 'success' : 'destructive'}>
+              {isWithinOfficeHours ? 'Office Hours Open' : 'Outside Office Hours'}
+            </Badge>
           </div>
           <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-1">
-            Connected live to MongoDB — punches made here sync instantly with your Mobile Attendance App.
+            Up to <strong>{maxSessions} site punch-in / punch-out sessions per day</strong> between
+            09:00 AM and 08:00 PM — supports punching in at one site and punching out at another site.
           </p>
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           <Button
-            onClick={fetchAttendance}
-            variant="outline"
+            onClick={() => setManageLocationsOpen(true)}
+            variant="secondary"
             size="sm"
-            className="rounded-xl text-xs"
+            className="text-xs"
           >
+            <Settings2 className="h-3.5 w-3.5 mr-1" />
+            Manage Locations ({locations.length})
+          </Button>
+          <Button onClick={fetchAll} variant="outline" size="sm" className="text-xs">
             <RefreshCw className="h-3.5 w-3.5 mr-1" />
             Refresh
-          </Button>
-          <Button
-            onClick={handlePunchToggle}
-            disabled={punching || isCompletedToday}
-            className={`rounded-xl text-xs transition-all ${
-              isCompletedToday
-                ? 'bg-zinc-400 text-white cursor-not-allowed'
-                : isCheckedIn
-                ? 'bg-red-600 hover:bg-red-700 text-white'
-                : 'bg-[#94cb3d] hover:bg-[#82b632] text-white'
-            }`}
-          >
-            {punching ? (
-              'Syncing...'
-            ) : isCompletedToday ? (
-              <>
-                <CheckCircle2 className="h-4 w-4 mr-1.5" /> Shift Completed Today
-              </>
-            ) : isCheckedIn ? (
-              <>
-                <Square className="h-4 w-4 mr-1.5 fill-current" /> Punch Out
-              </>
-            ) : (
-              <>
-                <Play className="h-4 w-4 mr-1.5 fill-current" /> Punch In Now
-              </>
-            )}
           </Button>
         </div>
       </div>
 
+      {/* Multi-Site Punch Controls Card */}
+      <Card className="rounded-sm border-zinc-200/80 dark:border-zinc-800">
+        <CardContent className="p-6 space-y-5">
+          <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-3 pb-4 border-b border-zinc-100 dark:border-zinc-800">
+            <div>
+              <h2 className="text-sm text-zinc-900 dark:text-zinc-50 flex items-center gap-2">
+                <MapPin className="h-4 w-4 text-[#94cb3d]" />
+                <span>
+                  {isCheckedIn
+                    ? `Active Session #${activeSession?.sessionNumber} of ${maxSessions}`
+                    : maxReached
+                    ? `All ${maxSessions} Daily Site Sessions Completed`
+                    : `Start Location Session #${sessionsUsed + 1} of ${maxSessions}`}
+                </span>
+              </h2>
+              {isCheckedIn && activeSession ? (
+                <p className="text-xs text-emerald-600 dark:text-emerald-400 mt-1">
+                  Currently punched in at <strong>{activeSession.checkInSiteName}</strong> since{' '}
+                  <span className="font-mono">{activeSession.checkInTime}</span>
+                </p>
+              ) : (
+                <p className="text-xs text-zinc-500 mt-1">
+                  {remainingSessions} of {maxSessions} location sessions remaining today.
+                </p>
+              )}
+            </div>
+
+            {/* 5-Session Visual Stepper */}
+            <div className="flex items-center gap-1.5">
+              {Array.from({ length: maxSessions }).map((_, idx) => {
+                const s = todaySessions[idx];
+                const isDone = Boolean(s?.checkOutTime);
+                const isOpen = Boolean(s && !s.checkOutTime);
+                return (
+                  <div
+                    key={idx}
+                    title={
+                      s
+                        ? `Session ${idx + 1}: ${s.checkInSiteName}${
+                            s.checkOutSiteName ? ` → ${s.checkOutSiteName}` : ' (Active)'
+                          }`
+                        : `Session ${idx + 1}: Available`
+                    }
+                    className={`h-7 w-9 rounded-sm border text-[11px] flex items-center justify-center tabular-nums ${
+                      isOpen
+                        ? 'bg-[#94cb3d] text-white border-[#94cb3d]'
+                        : isDone
+                        ? 'bg-[#94cb3d]/15 text-[#94cb3d] border-[#94cb3d]/40'
+                        : 'bg-zinc-50 dark:bg-zinc-950 text-zinc-400 border-zinc-200 dark:border-zinc-800'
+                    }`}
+                  >
+                    #{idx + 1}
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+
+          {/* Site Picker + Note + Action Buttons */}
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-end">
+            <div className="lg:col-span-5">
+              <label className="block text-xs text-zinc-600 dark:text-zinc-400 mb-1.5">
+                {isCheckedIn
+                  ? 'Select Punch-Out Site (Same Site or Different Site)'
+                  : 'Select Punch-In Site / Location'}
+              </label>
+              <select
+                value={selectedSiteId}
+                onChange={(e) => setSelectedSiteId(e.target.value)}
+                className="w-full px-3 py-2.5 text-xs rounded-sm border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-950 text-zinc-900 dark:text-zinc-100 focus:outline-none focus:border-[#94cb3d]"
+              >
+                {locations.map((loc) => (
+                  <option key={loc.id} value={loc.id}>
+                    {loc.name} {loc.code ? `(${loc.code})` : ''} — {loc.address}
+                  </option>
+                ))}
+                <option value="custom">+ Custom / Other Site Location</option>
+              </select>
+            </div>
+
+            {selectedSiteId === 'custom' && (
+              <div className="lg:col-span-3">
+                <label className="block text-xs text-zinc-600 dark:text-zinc-400 mb-1.5">
+                  Custom Site Name / Address
+                </label>
+                <input
+                  type="text"
+                  value={customSiteName}
+                  onChange={(e) => setCustomSiteName(e.target.value)}
+                  placeholder="e.g. Client Site - Sector 18"
+                  className="w-full px-3 py-2.5 text-xs rounded-sm border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-950 text-zinc-900 dark:text-zinc-100 focus:outline-none focus:border-[#94cb3d]"
+                />
+              </div>
+            )}
+
+            <div className={selectedSiteId === 'custom' ? 'lg:col-span-4' : 'lg:col-span-3'}>
+              <label className="block text-xs text-zinc-600 dark:text-zinc-400 mb-1.5">
+                Site Note / Visit Purpose (optional)
+              </label>
+              <input
+                type="text"
+                value={punchNote}
+                onChange={(e) => setPunchNote(e.target.value)}
+                placeholder="e.g. Morning inspection / Client meeting"
+                className="w-full px-3 py-2.5 text-xs rounded-sm border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-950 text-zinc-900 dark:text-zinc-100 focus:outline-none focus:border-[#94cb3d]"
+              />
+            </div>
+
+            <div
+              className={`${
+                selectedSiteId === 'custom' ? 'lg:col-span-12' : 'lg:col-span-4'
+              } flex flex-wrap items-center justify-end gap-2`}
+            >
+              {!isCheckedIn ? (
+                <Button
+                  onClick={() => handlePunchIn(false)}
+                  disabled={punching || maxReached || !isWithinOfficeHours}
+                  className="bg-[#94cb3d] hover:bg-[#82b632] text-white text-xs w-full sm:w-auto"
+                >
+                  <Play className="h-3.5 w-3.5 mr-1.5 fill-current" />
+                  {punching
+                    ? 'Syncing...'
+                    : maxReached
+                    ? `Limit Reached (${maxSessions}/${maxSessions})`
+                    : `Punch In (Session #${sessionsUsed + 1})`}
+                </Button>
+              ) : (
+                <>
+                  <Button
+                    onClick={handlePunchOut}
+                    disabled={punching}
+                    className="bg-red-600 hover:bg-red-700 text-white text-xs"
+                  >
+                    <Square className="h-3.5 w-3.5 mr-1.5 fill-current" />
+                    {punching
+                      ? 'Syncing...'
+                      : isCrossSitePending
+                      ? 'Cross-Site Punch Out'
+                      : 'Punch Out'}
+                  </Button>
+
+                  {isCrossSitePending && remainingSessions > 0 && isWithinOfficeHours && (
+                    <Button
+                      onClick={() => handlePunchIn(true)}
+                      disabled={punching}
+                      className="bg-[#94cb3d] hover:bg-[#82b632] text-white text-xs"
+                    >
+                      <ArrowRightLeft className="h-3.5 w-3.5 mr-1.5" />
+                      Switch to This Site (#{sessionsUsed + 1})
+                    </Button>
+                  )}
+                </>
+              )}
+            </div>
+          </div>
+
+          {/* Cross-site indicator banner */}
+          {isCrossSitePending && activeSession && (
+            <div className="flex flex-wrap items-center justify-between gap-2 px-4 py-2.5 rounded-sm bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-800 text-xs text-amber-800 dark:text-amber-200">
+              <div className="flex items-center gap-2">
+                <ArrowRightLeft className="h-4 w-4 shrink-0" />
+                <span>
+                  <strong>Cross-Site Movement Detected:</strong> Punched in at{' '}
+                  <strong>{activeSession.checkInSiteName}</strong> → Selected punch-out site is{' '}
+                  <strong>{effectiveSiteName}</strong>. Both locations will be saved automatically.
+                </span>
+              </div>
+            </div>
+          )}
+        </CardContent>
+      </Card>
+
       {/* Metric Cards */}
-      <div className="grid grid-cols-1 sm:grid-cols-4 gap-4">
-        <Card className="rounded-xl border-zinc-200/80 dark:border-zinc-800">
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+        <Card className="rounded-sm border-zinc-200/80 dark:border-zinc-800">
           <CardContent className="p-5">
             <p className="text-xs text-zinc-500 uppercase">Today&apos;s Status</p>
-            <div className="flex items-center gap-2 mt-1">
-              <span className="text-lg text-zinc-900 dark:text-zinc-50">
-                {isCheckedIn ? 'Checked In' : isCompletedToday ? 'Completed' : 'Not Checked In'}
-              </span>
-            </div>
+            <p className="text-lg text-zinc-900 dark:text-zinc-50 mt-1">
+              {isCheckedIn
+                ? 'Active On-Site'
+                : sessionsUsed > 0
+                ? `${sessionsUsed}/${maxSessions} Sessions Logged`
+                : 'Not Checked In'}
+            </p>
             <p className="text-[11px] text-zinc-500 mt-1">
-              In: {formatTime(todayRecord?.punchInTime)} · Out: {formatTime(todayRecord?.punchOutTime)}
+              First In: {formatTime(todayRecord?.punchInTime)} · Last Out:{' '}
+              {formatTime(todayRecord?.punchOutTime)}
             </p>
           </CardContent>
         </Card>
 
-        <Card className="rounded-xl border-zinc-200/80 dark:border-zinc-800">
+        <Card className="rounded-sm border-zinc-200/80 dark:border-zinc-800">
           <CardContent className="p-5">
-            <p className="text-xs text-zinc-500 uppercase">Present This Month</p>
-            <p className="text-lg text-emerald-600 mt-1">{totalPresent} Days</p>
+            <p className="text-xs text-zinc-500 uppercase">Location Changes Today</p>
+            <p className="text-lg text-[#94cb3d] mt-1 tabular-nums">
+              {sessionsUsed} / {maxSessions} Sessions
+            </p>
+            <p className="text-[11px] text-zinc-500 mt-1">
+              {todayRecord?.crossSiteCount || 0} cross-site punch-out(s)
+            </p>
           </CardContent>
         </Card>
 
-        <Card className="rounded-xl border-zinc-200/80 dark:border-zinc-800">
+        <Card className="rounded-sm border-zinc-200/80 dark:border-zinc-800">
           <CardContent className="p-5">
-            <p className="text-xs text-zinc-500 uppercase">Half Days</p>
-            <p className="text-lg text-amber-500 mt-1">{totalHalfDay} Days</p>
+            <p className="text-xs text-zinc-500 uppercase">Total Work Hours Today</p>
+            <p className="text-lg text-emerald-600 mt-1 tabular-nums">
+              {formatHours(todayRecord?.totalHours)}
+            </p>
+            <p className="text-[11px] text-zinc-500 mt-1">
+              Present this month: {totalPresent} days · Half days: {totalHalfDay}
+            </p>
           </CardContent>
         </Card>
 
-        <Card className="rounded-xl border-zinc-200/80 dark:border-zinc-800">
+        <Card className="rounded-sm border-zinc-200/80 dark:border-zinc-800">
           <CardContent className="p-5">
-            <p className="text-xs text-zinc-500 uppercase">Shift Timing</p>
-            <p className="text-lg text-zinc-900 dark:text-zinc-50 mt-1">09:00 AM – 06:00 PM</p>
+            <p className="text-xs text-zinc-500 uppercase">Office Window</p>
+            <p className="text-lg text-zinc-900 dark:text-zinc-50 mt-1">09:00 AM – 08:00 PM</p>
+            <p className="text-[11px] text-zinc-500 mt-1">
+              {locations.length} active work site(s) configured
+            </p>
           </CardContent>
         </Card>
       </div>
+
+      {/* Today's Multi-Site Session Timeline */}
+      <Card className="rounded-sm border-zinc-200/80 dark:border-zinc-800">
+        <CardContent className="p-6 space-y-4">
+          <div className="flex items-center justify-between border-b border-zinc-100 dark:border-zinc-800 pb-3">
+            <div>
+              <h2 className="text-sm text-zinc-900 dark:text-zinc-50">
+                Today&apos;s Multi-Site Punch Timeline ({sessionsUsed}/{maxSessions})
+              </h2>
+              <p className="text-xs text-zinc-500 mt-0.5">
+                Every punch-in site, punch-out site, and cross-site movement recorded today
+              </p>
+            </div>
+            {(todayRecord?.sitesVisited?.length || 0) > 0 && (
+              <Badge variant="brand">{todayRecord?.sitesVisited?.length} Unique Site(s)</Badge>
+            )}
+          </div>
+
+          {todaySessions.length === 0 ? (
+            <div className="py-8 text-center text-xs text-zinc-400">
+              No site punches logged yet today. Select a site above and click &ldquo;Punch In&rdquo;
+              during office hours (09:00 AM – 08:00 PM).
+            </div>
+          ) : (
+            <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-3">
+              {todaySessions.map((s) => {
+                const inMap = getMapsUrl(s.checkInLocation);
+                const outMap = getMapsUrl(s.checkOutLocation);
+                const isOpen = !s.checkOutTime;
+                return (
+                  <div
+                    key={s._id || s.sessionNumber}
+                    className={`p-4 rounded-sm border space-y-2.5 text-xs ${
+                      isOpen
+                        ? 'border-[#94cb3d] bg-[#94cb3d]/5'
+                        : 'border-zinc-200/80 dark:border-zinc-800 bg-zinc-50/70 dark:bg-zinc-950/60'
+                    }`}
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-zinc-900 dark:text-zinc-100">
+                        Session #{s.sessionNumber}
+                      </span>
+                      <div className="flex items-center gap-1.5">
+                        {s.isCrossSite && (
+                          <Badge variant="warning" className="text-[10px]">
+                            Cross-Site
+                          </Badge>
+                        )}
+                        <Badge variant={isOpen ? 'brand' : 'success'} className="text-[10px]">
+                          {isOpen ? 'Active' : formatMins(s.durationMinutes)}
+                        </Badge>
+                      </div>
+                    </div>
+
+                    <div className="space-y-1.5 pt-1 border-t border-zinc-200/70 dark:border-zinc-800">
+                      <div className="flex items-start justify-between gap-2">
+                        <span className="text-emerald-600 dark:text-emerald-400 shrink-0 font-mono">
+                          IN {s.checkInTime}
+                        </span>
+                        <div className="text-right min-w-0">
+                          <p className="text-zinc-800 dark:text-zinc-200 truncate">
+                            {s.checkInSiteName || s.checkInLocation?.address || 'Site'}
+                          </p>
+                          {inMap && (
+                            <a
+                              href={inMap}
+                              target="_blank"
+                              rel="noreferrer"
+                              className="inline-flex items-center gap-0.5 text-[10px] text-[#94cb3d] hover:underline"
+                            >
+                              <span>Map</span>
+                              <ExternalLink className="h-2.5 w-2.5" />
+                            </a>
+                          )}
+                        </div>
+                      </div>
+
+                      <div className="flex items-start justify-between gap-2">
+                        <span className="text-zinc-500 shrink-0 font-mono">
+                          OUT {s.checkOutTime || 'In Progress'}
+                        </span>
+                        <div className="text-right min-w-0">
+                          <p className="text-zinc-700 dark:text-zinc-300 truncate">
+                            {s.checkOutTime
+                              ? s.checkOutSiteName || s.checkOutLocation?.address || 'Site'
+                              : '—'}
+                          </p>
+                          {outMap && (
+                            <a
+                              href={outMap}
+                              target="_blank"
+                              rel="noreferrer"
+                              className="inline-flex items-center gap-0.5 text-[10px] text-[#94cb3d] hover:underline"
+                            >
+                              <span>Map</span>
+                              <ExternalLink className="h-2.5 w-2.5" />
+                            </a>
+                          )}
+                        </div>
+                      </div>
+
+                      {s.notes && (
+                        <p className="text-[11px] text-zinc-500 pt-1 border-t border-zinc-200/50 dark:border-zinc-800/70">
+                          Note: {s.notes}
+                        </p>
+                      )}
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </CardContent>
+      </Card>
 
       {/* Filter Tabs */}
       <div className="flex items-center gap-2 overflow-x-auto pb-1">
         {[
           { id: 'all', label: 'All Logs' },
           { id: 'present', label: 'Present' },
-          { id: 'half day', label: 'Half Day' },
+          { id: 'late', label: 'Late' },
+          { id: 'half-day', label: 'Half Day' },
           { id: 'absent', label: 'Absent' },
         ].map((st) => {
           const isActive = statusFilter === st.id;
@@ -297,7 +819,7 @@ export default function EmployeeAttendancePage() {
             <button
               key={st.id}
               onClick={() => setStatusFilter(st.id)}
-              className={`flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs whitespace-nowrap transition-all border cursor-pointer ${
+              className={`flex items-center gap-2 px-3.5 py-2 rounded-sm text-xs whitespace-nowrap transition-all border cursor-pointer ${
                 isActive
                   ? 'bg-[#94cb3d] text-white border-[#94cb3d] shadow-sm'
                   : 'bg-white dark:bg-zinc-900 text-zinc-700 dark:text-zinc-300 border-zinc-200 dark:border-zinc-800 hover:bg-zinc-50'
@@ -318,8 +840,8 @@ export default function EmployeeAttendancePage() {
         })}
       </div>
 
-      {/* Live Attendance Table */}
-      <Card className="rounded-xl">
+      {/* Monthly Attendance History Table */}
+      <Card className="rounded-sm">
         <CardContent className="p-0">
           {loading ? (
             <div className="p-12 text-center text-xs text-zinc-500">
@@ -329,9 +851,6 @@ export default function EmployeeAttendancePage() {
             <div className="text-center py-12">
               <Clock className="h-10 w-10 text-zinc-300 dark:text-zinc-700 mx-auto mb-3" />
               <p className="text-sm text-zinc-500">No attendance logs recorded yet this month</p>
-              <p className="text-xs text-zinc-400 mt-1">
-                Click &ldquo;Punch In Now&rdquo; above or check in on the Mobile Attendance App.
-              </p>
             </div>
           ) : (
             <div className="overflow-x-auto">
@@ -339,59 +858,295 @@ export default function EmployeeAttendancePage() {
                 <thead className="bg-zinc-50 dark:bg-zinc-900/80 border-b border-zinc-200 dark:border-zinc-800">
                   <tr>
                     <th className="px-4 py-3.5 text-xs text-zinc-500 uppercase">Date</th>
-                    <th className="px-4 py-3.5 text-xs text-zinc-500 uppercase">Check In</th>
-                    <th className="px-4 py-3.5 text-xs text-zinc-500 uppercase">Check Out</th>
-                    <th className="px-4 py-3.5 text-xs text-zinc-500 uppercase">Work Hours</th>
+                    <th className="px-4 py-3.5 text-xs text-zinc-500 uppercase">First In</th>
+                    <th className="px-4 py-3.5 text-xs text-zinc-500 uppercase">Punch In Location</th>
+                    <th className="px-4 py-3.5 text-xs text-zinc-500 uppercase">Last Out</th>
+                    <th className="px-4 py-3.5 text-xs text-zinc-500 uppercase">Punch Out Location</th>
+                    <th className="px-4 py-3.5 text-xs text-zinc-500 uppercase">Sites</th>
+                    <th className="px-4 py-3.5 text-xs text-zinc-500 uppercase">Total Hours</th>
                     <th className="px-4 py-3.5 text-xs text-zinc-500 uppercase">Status</th>
-                    <th className="px-4 py-3.5 text-xs text-zinc-500 uppercase">Location</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-zinc-200 dark:divide-zinc-800">
-                  {filteredAttendance.map((a) => (
-                    <tr
-                      key={a._id}
-                      className="hover:bg-zinc-50/60 dark:hover:bg-zinc-950/40 transition-colors"
-                    >
-                      <td className="px-4 py-3.5 text-xs text-zinc-900 dark:text-zinc-50">
-                        {a.date ? new Date(a.date).toLocaleDateString('en-IN') : '-'}
-                      </td>
-                      <td className="px-4 py-3.5 text-xs text-zinc-700 dark:text-zinc-300 font-mono">
-                        {formatTime(a.punchInTime)}
-                      </td>
-                      <td className="px-4 py-3.5 text-xs text-zinc-700 dark:text-zinc-300 font-mono">
-                        {a.punchOutTime ? formatTime(a.punchOutTime) : 'In Progress'}
-                      </td>
-                      <td className="px-4 py-3.5 text-xs text-zinc-900 dark:text-zinc-50">
-                        {formatHours(a.totalHours)}
-                      </td>
-                      <td className="px-4 py-3.5">
-                        <Badge
-                          variant={
-                            (a.status || '').toLowerCase() === 'present'
-                              ? 'success'
-                              : (a.status || '').toLowerCase() === 'half day'
-                              ? 'brand'
-                              : 'destructive'
+                  {filteredAttendance.map((a) => {
+                    const rowId = a._id || String(a.date);
+                    const rowSessions = a.sessions || [];
+                    const isExpanded = expandedRowId === rowId;
+                    return (
+                      <Fragment key={rowId}>
+                        <tr
+                          onClick={() =>
+                            rowSessions.length > 0 &&
+                            setExpandedRowId(isExpanded ? null : rowId)
                           }
-                          className="text-[10px] uppercase"
+                          className={`hover:bg-zinc-50/60 dark:hover:bg-zinc-950/40 transition-colors ${
+                            rowSessions.length > 0 ? 'cursor-pointer' : ''
+                          }`}
                         >
-                          {a.status}
-                        </Badge>
-                      </td>
-                      <td className="px-4 py-3.5 text-xs text-zinc-500 flex items-center gap-1">
-                        <MapPin className="h-3.5 w-3.5 text-[#94cb3d] shrink-0" />
-                        <span className="truncate max-w-[220px]">
-                          {a.punchInLocation?.address || 'Verified Check-In'}
-                        </span>
-                      </td>
-                    </tr>
-                  ))}
+                          <td className="px-4 py-3.5 text-xs text-zinc-900 dark:text-zinc-50 whitespace-nowrap">
+                            {a.date ? new Date(a.date).toLocaleDateString('en-IN') : '—'}
+                          </td>
+                          <td className="px-4 py-3.5 text-xs text-emerald-600 dark:text-emerald-400 font-mono whitespace-nowrap">
+                            {formatTime(a.punchInTime)}
+                          </td>
+                          <td className="px-4 py-3.5 text-xs text-zinc-600 dark:text-zinc-400 max-w-[180px]">
+                            <span className="flex items-center gap-1 truncate">
+                              <MapPin className="h-3 w-3 text-emerald-500 shrink-0" />
+                              <span className="truncate">
+                                {a.punchInLocation?.address || '—'}
+                              </span>
+                            </span>
+                          </td>
+                          <td className="px-4 py-3.5 text-xs text-zinc-700 dark:text-zinc-300 font-mono whitespace-nowrap">
+                            {a.punchOutTime ? formatTime(a.punchOutTime) : 'Active'}
+                          </td>
+                          <td className="px-4 py-3.5 text-xs text-zinc-600 dark:text-zinc-400 max-w-[180px]">
+                            <span className="flex items-center gap-1 truncate">
+                              <MapPin className="h-3 w-3 text-purple-500 shrink-0" />
+                              <span className="truncate">
+                                {a.punchOutLocation?.address || '—'}
+                              </span>
+                            </span>
+                          </td>
+                          <td className="px-4 py-3.5 text-xs whitespace-nowrap">
+                            <div className="flex items-center gap-1.5">
+                              <Badge variant="outline" className="text-[10px]">
+                                {rowSessions.length || 1}/{maxSessions}
+                              </Badge>
+                              {(a.crossSiteCount || 0) > 0 && (
+                                <Badge variant="warning" className="text-[10px]">
+                                  Cross-Site
+                                </Badge>
+                              )}
+                            </div>
+                          </td>
+                          <td className="px-4 py-3.5 text-xs text-zinc-900 dark:text-zinc-50 font-mono whitespace-nowrap">
+                            {formatHours(a.totalHours)}
+                          </td>
+                          <td className="px-4 py-3.5">
+                            <Badge
+                              variant={
+                                (a.status || '').toLowerCase() === 'present'
+                                  ? 'success'
+                                  : (a.status || '').toLowerCase() === 'late'
+                                  ? 'warning'
+                                  : 'destructive'
+                              }
+                              className="text-[10px] uppercase"
+                            >
+                              {a.status}
+                            </Badge>
+                          </td>
+                        </tr>
+                        {isExpanded && rowSessions.length > 0 && (
+                          <tr className="bg-zinc-50/70 dark:bg-zinc-950/60">
+                            <td colSpan={8} className="px-6 py-4">
+                              <div className="space-y-2">
+                                <p className="text-[11px] uppercase text-zinc-500">
+                                  Site Sessions Breakdown ({rowSessions.length})
+                                </p>
+                                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-2.5">
+                                  {rowSessions.map((s) => (
+                                    <div
+                                      key={s._id || s.sessionNumber}
+                                      className="p-3 rounded-sm bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 text-xs space-y-1"
+                                    >
+                                      <div className="flex items-center justify-between">
+                                        <span>Session #{s.sessionNumber}</span>
+                                        <span className="text-zinc-500">
+                                          {s.isCrossSite ? 'Cross-Site · ' : ''}
+                                          {formatMins(s.durationMinutes)}
+                                        </span>
+                                      </div>
+                                      <p className="text-[11px] text-emerald-600 dark:text-emerald-400">
+                                        In ({s.checkInTime}): {s.checkInSiteName || s.checkInLocation?.address}
+                                      </p>
+                                      <p className="text-[11px] text-zinc-500">
+                                        Out ({s.checkOutTime || 'Active'}):{' '}
+                                        {s.checkOutSiteName || s.checkOutLocation?.address || '—'}
+                                      </p>
+                                    </div>
+                                  ))}
+                                </div>
+                              </div>
+                            </td>
+                          </tr>
+                        )}
+                      </Fragment>
+                    );
+                  })}
                 </tbody>
               </table>
             </div>
           )}
         </CardContent>
       </Card>
+
+      {/* Manage Work Locations Modal */}
+      {manageLocationsOpen && (
+        <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4">
+          <div className="w-full max-w-2xl max-h-[90vh] overflow-y-auto rounded-sm bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 shadow-2xl">
+            <div className="sticky top-0 z-10 flex items-center justify-between px-6 py-4 border-b border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900">
+              <div>
+                <h2 className="text-base text-zinc-900 dark:text-zinc-50">
+                  Manage Work Locations &amp; Sites
+                </h2>
+                <p className="text-[11px] text-zinc-500">
+                  Add or remove work sites used for multi-site punch-in and punch-out
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setManageLocationsOpen(false)}
+                className="text-zinc-400 hover:text-zinc-700 dark:hover:text-zinc-200 cursor-pointer"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+
+            <div className="p-6 space-y-6">
+              {/* Add Location Form */}
+              <form
+                onSubmit={handleAddLocation}
+                className="p-4 rounded-sm bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 space-y-3"
+              >
+                <div className="flex items-center justify-between">
+                  <p className="text-xs text-zinc-900 dark:text-zinc-100">Add New Site Location</p>
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    onClick={handleCaptureCurrentGpsForForm}
+                    disabled={capturingGps}
+                    className="text-xs"
+                  >
+                    <Navigation className="h-3.5 w-3.5 mr-1" />
+                    {capturingGps ? 'Capturing GPS...' : 'Use Current GPS'}
+                  </Button>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                  <input
+                    type="text"
+                    required
+                    value={locForm.name}
+                    onChange={(e) => setLocForm({ ...locForm, name: e.target.value })}
+                    placeholder="Site Name * (e.g. Site F - Noida)"
+                    className="sm:col-span-2 px-3 py-2 text-xs rounded-sm border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-900"
+                  />
+                  <input
+                    type="text"
+                    value={locForm.code}
+                    onChange={(e) => setLocForm({ ...locForm, code: e.target.value })}
+                    placeholder="Code (e.g. SITE-6)"
+                    className="px-3 py-2 text-xs rounded-sm border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-900"
+                  />
+                </div>
+
+                <input
+                  type="text"
+                  value={locForm.address}
+                  onChange={(e) => setLocForm({ ...locForm, address: e.target.value })}
+                  placeholder="Full Address / Landmark"
+                  className="w-full px-3 py-2 text-xs rounded-sm border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-900"
+                />
+
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+                  <input
+                    type="number"
+                    step="any"
+                    value={locForm.latitude}
+                    onChange={(e) => setLocForm({ ...locForm, latitude: e.target.value })}
+                    placeholder="Latitude"
+                    className="px-3 py-2 text-xs rounded-sm border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-900"
+                  />
+                  <input
+                    type="number"
+                    step="any"
+                    value={locForm.longitude}
+                    onChange={(e) => setLocForm({ ...locForm, longitude: e.target.value })}
+                    placeholder="Longitude"
+                    className="px-3 py-2 text-xs rounded-sm border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-900"
+                  />
+                  <input
+                    type="number"
+                    min={50}
+                    value={locForm.radius}
+                    onChange={(e) => setLocForm({ ...locForm, radius: e.target.value })}
+                    placeholder="Radius (m)"
+                    className="px-3 py-2 text-xs rounded-sm border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-900"
+                  />
+                  <select
+                    value={locForm.slotHint}
+                    onChange={(e) =>
+                      setLocForm({
+                        ...locForm,
+                        slotHint: e.target.value as 'any' | 'morning' | 'afternoon' | 'evening',
+                      })
+                    }
+                    className="px-3 py-2 text-xs rounded-sm border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-900"
+                  >
+                    <option value="any">Any Slot</option>
+                    <option value="morning">Morning</option>
+                    <option value="afternoon">Afternoon</option>
+                    <option value="evening">Evening</option>
+                  </select>
+                </div>
+
+                <div className="flex justify-end">
+                  <Button type="submit" size="sm" isLoading={savingLoc} className="text-xs">
+                    <Plus className="h-3.5 w-3.5 mr-1" />
+                    Add Location
+                  </Button>
+                </div>
+              </form>
+
+              {/* Saved Locations List */}
+              <div className="space-y-2.5">
+                <p className="text-xs text-zinc-600 dark:text-zinc-400">
+                  Saved Work Locations ({locations.length})
+                </p>
+                {locations.map((loc) => (
+                  <div
+                    key={loc.id}
+                    className="flex items-center justify-between gap-3 p-3.5 rounded-sm border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-950 text-xs"
+                  >
+                    <div className="min-w-0">
+                      <div className="flex items-center gap-2 flex-wrap">
+                        <MapPin className="h-3.5 w-3.5 text-[#94cb3d] shrink-0" />
+                        <span className="text-zinc-900 dark:text-zinc-100">{loc.name}</span>
+                        {loc.code && (
+                          <Badge variant="outline" className="text-[10px]">
+                            {loc.code}
+                          </Badge>
+                        )}
+                        {loc.slotHint && loc.slotHint !== 'any' && (
+                          <Badge variant="secondary" className="text-[10px] capitalize">
+                            {loc.slotHint}
+                          </Badge>
+                        )}
+                      </div>
+                      <p className="text-[11px] text-zinc-500 mt-0.5 truncate">{loc.address}</p>
+                      <p className="text-[10px] text-zinc-400 font-mono mt-0.5">
+                        GPS: {Number(loc.latitude).toFixed(4)}, {Number(loc.longitude).toFixed(4)} ·
+                        Radius: {loc.radius}m
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => handleDeleteLocation(loc.id)}
+                      title="Remove location"
+                      className="p-2 rounded-sm text-red-500 hover:bg-red-50 dark:hover:bg-red-950/40 cursor-pointer shrink-0"
+                    >
+                      <Trash2 className="h-4 w-4" />
+                    </button>
+                  </div>
+                ))}
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

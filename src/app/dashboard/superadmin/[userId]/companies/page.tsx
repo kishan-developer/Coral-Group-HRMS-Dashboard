@@ -6,20 +6,18 @@ import { useParams } from 'next/navigation';
 import {
   Building2,
   Search,
-  Filter,
   Plus,
   CheckCircle2,
   XCircle,
-  MoreVertical,
   ShieldCheck,
-  Package,
 } from 'lucide-react';
 import { Card, CardContent } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
-import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
+import axiosInstance from '@/lib/axiosInstance';
 
 interface Company {
+  _id?: string;
   id: string;
   name: string;
   code: string;
@@ -49,71 +47,21 @@ export default function CompaniesList() {
   const fetchCompanies = async () => {
     try {
       setLoading(true);
-      const BACKEND_URL = process.env.NEXT_PUBLIC_API_URL || '';
-      const response = await fetch(`${BACKEND_URL}/companies`, {
-        headers: {
-          'Authorization': `Bearer ${localStorage.getItem('token')}`,
-        },
-      });
-      const data = await response.json();
-      if (data.success) {
-        setCompanies(data.data.companies || []);
+      const response = await axiosInstance.get('/companies', { params: { limit: 100 } });
+      const data = response.data;
+      if (data?.success && Array.isArray(data?.data?.companies)) {
+        setCompanies(
+          data.data.companies.map((c: any) => ({
+            ...c,
+            id: String(c._id || c.id),
+          }))
+        );
       } else {
-        setCompanies([
-          {
-            id: 'comp-1',
-            name: 'Coral Group Head Office',
-            code: 'CORAL-HQ',
-            email: 'admin@coral-group.in',
-            phone: '+91 98765 43210',
-            subscriptionStatus: 'active',
-            subscriptionPlan: 'enterprise',
-            status: 'active',
-            employeeCount: 142,
-            createdAt: new Date().toISOString(),
-          },
-          {
-            id: 'comp-2',
-            name: 'Coral Tech Solutions Pvt Ltd',
-            code: 'CORAL-TECH',
-            email: 'info@coral-tech.in',
-            phone: '+91 98765 11223',
-            subscriptionStatus: 'active',
-            subscriptionPlan: 'professional',
-            status: 'active',
-            employeeCount: 68,
-            createdAt: new Date().toISOString(),
-          },
-        ]);
+        setCompanies([]);
       }
     } catch (error) {
       console.error('Error fetching companies:', error);
-      setCompanies([
-        {
-          id: 'comp-1',
-          name: 'Coral Group Head Office',
-          code: 'CORAL-HQ',
-          email: 'admin@coral-group.in',
-          phone: '+91 98765 43210',
-          subscriptionStatus: 'active',
-          subscriptionPlan: 'enterprise',
-          status: 'active',
-          employeeCount: 142,
-          createdAt: new Date().toISOString(),
-        },
-        {
-          id: 'comp-2',
-          name: 'Coral Tech Solutions Pvt Ltd',
-          code: 'CORAL-TECH',
-          email: 'info@coral-tech.in',
-          phone: '+91 98765 11223',
-          subscriptionStatus: 'active',
-          subscriptionPlan: 'professional',
-          status: 'active',
-          employeeCount: 68,
-          createdAt: new Date().toISOString(),
-        },
-      ]);
+      setCompanies([]);
     } finally {
       setLoading(false);
     }
@@ -121,45 +69,40 @@ export default function CompaniesList() {
 
   const handleStatusChange = async (companyId: string, newStatus: string) => {
     try {
-      const response = await fetch(`${process.env.NEXT_PUBLIC_API_URL || ''}/companies/${companyId}/status`, {
-        method: 'PATCH',
-        headers: {
-          'Content-Type': 'application/json',
-          'Authorization': `Bearer ${localStorage.getItem('token')}`,
-        },
-        body: JSON.stringify({ status: newStatus }),
-      });
+      await axiosInstance.patch(`/companies/${companyId}/status`, { status: newStatus });
       fetchCompanies();
       setToast({ message: `Company status updated to ${newStatus}`, type: 'success' });
       setTimeout(() => setToast(null), 3000);
     } catch (error) {
       console.error('Error updating company status:', error);
+      setToast({ message: 'Failed to update company status', type: 'error' });
+      setTimeout(() => setToast(null), 3000);
     }
   };
 
   const handleDelete = async (companyId: string) => {
     if (confirm('Are you sure you want to delete this company record?')) {
       try {
-        await fetch(`${process.env.NEXT_PUBLIC_API_URL || ''}/companies/${companyId}`, {
-          method: 'DELETE',
-          headers: {
-            'Authorization': `Bearer ${localStorage.getItem('token')}`,
-          },
-        });
+        await axiosInstance.delete(`/companies/${companyId}`);
         fetchCompanies();
         setToast({ message: 'Company record deleted', type: 'success' });
         setTimeout(() => setToast(null), 3000);
-      } catch (error) {
+      } catch (error: any) {
         console.error('Error deleting company:', error);
+        setToast({
+          message: error?.response?.data?.error?.message || 'Failed to delete company',
+          type: 'error',
+        });
+        setTimeout(() => setToast(null), 3000);
       }
     }
   };
 
   const filteredCompanies = companies.filter((company) => {
     const matchesSearch =
-      company.name.toLowerCase().includes(searchTerm.toLowerCase()) ||
-      company.code.toLowerCase().includes(searchTerm.toLowerCase()) ||
-      company.email.toLowerCase().includes(searchTerm.toLowerCase());
+      (company.name || '').toLowerCase().includes(searchTerm.toLowerCase()) ||
+      (company.code || '').toLowerCase().includes(searchTerm.toLowerCase()) ||
+      (company.email || '').toLowerCase().includes(searchTerm.toLowerCase());
     const matchesStatus = filterStatus === 'all' || company.status === filterStatus;
     return matchesSearch && matchesStatus;
   });
@@ -324,7 +267,7 @@ export default function CompaniesList() {
                       </td>
 
                       <td className="px-4 py-3.5 text-xs text-zinc-500 whitespace-nowrap">
-                        {new Date(company.createdAt).toLocaleDateString()}
+                        {company.createdAt ? new Date(company.createdAt).toLocaleDateString() : '—'}
                       </td>
 
                       <td className="px-4 py-3.5 text-right whitespace-nowrap">

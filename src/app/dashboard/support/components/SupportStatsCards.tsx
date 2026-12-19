@@ -1,6 +1,6 @@
 'use client';
 
-import { Ticket, Clock, CheckCircle, AlertTriangle, Users, MessageSquare, TrendingUp, Star } from 'lucide-react';
+import { Ticket, Clock, CheckCircle, AlertTriangle, BookOpen, MessageSquare, Megaphone, Layers } from 'lucide-react';
 import StatsCard from '@/components/ui/Card/StatsCard';
 
 interface SupportStatsCardsProps {
@@ -19,6 +19,11 @@ interface SupportStatsCardsProps {
     knowledgeBase?: {
       total: number;
       published: number;
+      draft?: number;
+    };
+    announcements?: {
+      total: number;
+      active: number;
     };
     technicalIssues?: {
       total: number;
@@ -33,9 +38,13 @@ interface SupportStatsCardsProps {
 export default function SupportStatsCards({ stats }: SupportStatsCardsProps) {
   const ticketStats = stats?.tickets || { total: 0, open: 0, inProgress: 0, resolved: 0 };
   const requestStats = stats?.requests || { total: 0, pending: 0, completed: 0 };
-  const kbStats = stats?.knowledgeBase || { total: 0, published: 0 };
+  const kbStats = stats?.knowledgeBase || { total: 0, published: 0, draft: 0 };
+  const annStats = stats?.announcements || { total: 0, active: 0 };
   const techStats = stats?.technicalIssues || { total: 0, critical: 0 };
   const chatStats = stats?.liveChat || { active: 0 };
+
+  const resolutionRate =
+    ticketStats.total > 0 ? Math.round((ticketStats.resolved / ticketStats.total) * 100) : 0;
 
   return (
     <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
@@ -54,45 +63,45 @@ export default function SupportStatsCards({ stats }: SupportStatsCardsProps) {
         trendUp
       />
       <StatsCard
-        title="Resolved Today"
+        title="Resolved Tickets"
         value={ticketStats.resolved.toString()}
         icon={CheckCircle}
-        trend="On track"
+        trend={`${resolutionRate}% of ${ticketStats.total}`}
         trendUp
       />
       <StatsCard
-        title="High Priority Issues"
+        title="Critical Issues"
         value={techStats.critical.toString()}
         icon={AlertTriangle}
-        trend="Needs attention"
-        trendUp={false}
+        trend={`${techStats.total} total issues`}
+        trendUp={techStats.critical === 0}
       />
       <StatsCard
-        title="Avg Response Time"
-        value="2.5h"
-        icon={Clock}
-        trend="-15%"
+        title="Total Tickets"
+        value={ticketStats.total.toString()}
+        icon={Layers}
+        trend={`${ticketStats.inProgress} active`}
         trendUp
       />
       <StatsCard
-        title="Avg Resolution Time"
-        value="24h"
-        icon={TrendingUp}
-        trend="-8%"
+        title="Knowledge Base"
+        value={kbStats.published.toString()}
+        icon={BookOpen}
+        trend={`${kbStats.total} total articles`}
         trendUp
       />
       <StatsCard
         title="Active Chats"
         value={chatStats.active.toString()}
         icon={MessageSquare}
-        trend="Live"
+        trend="Live sessions"
         trendUp
       />
       <StatsCard
-        title="Satisfaction Score"
-        value="4.8"
-        icon={Star}
-        trend="Excellent"
+        title="Active Announcements"
+        value={annStats.active.toString()}
+        icon={Megaphone}
+        trend={`${annStats.total} total bulletins`}
         trendUp
       />
     </div>

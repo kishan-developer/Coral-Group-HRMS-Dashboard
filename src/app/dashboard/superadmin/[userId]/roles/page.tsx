@@ -1,26 +1,32 @@
 'use client';
 
-import { useState } from 'react';
-import { useParams } from 'next/navigation';
+import { useState, useEffect, useCallback } from 'react';
 import {
   ShieldCheck,
   Plus,
   Users,
   Search,
-  Check,
   X,
-  Lock,
-  Edit2,
-  Trash2,
-  Eye,
-  FileCheck,
   Sliders,
   CheckCircle2,
+  RefreshCw,
 } from 'lucide-react';
-import { Card, CardHeader, CardTitle, CardDescription, CardContent } from '@/components/ui/card';
+import { Card, CardHeader, CardTitle, CardContent } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
+import axiosInstance from '@/lib/axiosInstance';
+
+export interface ModulePermission {
+  module: string;
+  key: string;
+  canView: boolean;
+  canCreate: boolean;
+  canEdit: boolean;
+  canDelete: boolean;
+  canApprove: boolean;
+  canExport: boolean;
+}
 
 export interface SystemRole {
   id: string;
@@ -29,21 +35,62 @@ export interface SystemRole {
   description: string;
   userCount: number;
   isSystem: boolean;
-  permissions: {
-    module: string;
-    canView: boolean;
-    canCreate: boolean;
-    canEdit: boolean;
-    canDelete: boolean;
-    canApprove: boolean;
-    canExport: boolean;
-  }[];
+  rawPermissions: string[];
+  permissions: ModulePermission[];
+}
+
+const MODULE_DEFINITIONS = [
+  { key: 'employee', label: 'Employees Directory' },
+  { key: 'leave', label: 'Leave Management' },
+  { key: 'attendance', label: 'Attendance & Shifts' },
+  { key: 'payroll', label: 'Indian Payroll & Taxes' },
+  { key: 'approval', label: 'Approvals Command Center' },
+  { key: 'asset', label: 'Asset Inventory' },
+  { key: 'settings', label: 'Company Settings' },
+  { key: 'report', label: 'Workforce Analytics & Reports' },
+];
+
+const ACTION_MAP = {
+  canView: 'read',
+  canCreate: 'create',
+  canEdit: 'update',
+  canDelete: 'delete',
+  canApprove: 'approve',
+  canExport: 'export',
+} as const;
+
+function buildModulePermissions(rawPerms: string[]): ModulePermission[] {
+  const set = new Set(rawPerms.map((p) => String(p).toLowerCase()));
+  const hasWildcard = set.has('*') || set.has('all');
+
+  return MODULE_DEFINITIONS.map((m) => ({
+    module: m.label,
+    key: m.key,
+    canView: hasWildcard || set.has(`${m.key}:read`) || set.has(`view_${m.key}`) || set.has(`read_${m.key}`),
+    canCreate: hasWildcard || set.has(`${m.key}:create`) || set.has(`${m.key}:write`) || set.has(`create_${m.key}`),
+    canEdit: hasWildcard || set.has(`${m.key}:update`) || set.has(`${m.key}:write`) || set.has(`update_${m.key}`),
+    canDelete: hasWildcard || set.has(`${m.key}:delete`) || set.has(`delete_${m.key}`),
+    canApprove: hasWildcard || set.has(`${m.key}:approve`) || set.has(`approve_${m.key}`),
+    canExport: hasWildcard || set.has(`${m.key}:export`) || set.has(`export_${m.key}`),
+  }));
+}
+
+function serializeModulePermissions(perms: ModulePermission[]): string[] {
+  const out: string[] = [];
+  perms.forEach((p) => {
+    (Object.keys(ACTION_MAP) as (keyof typeof ACTION_MAP)[]).forEach((field) => {
+      if (p[field]) {
+        out.push(`${p.key}:${ACTION_MAP[field]}`);
+      }
+    });
+  });
+  return out;
 }
 
 export default function RolesManagementPage() {
-  const params = useParams();
-  const userId = params.userId as string;
-
+  const [roles, setRoles] = useState<SystemRole[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
   const [searchTerm, setSearchTerm] = useState('');
   const [activeTab, setActiveTab] = useState<'cards' | 'matrix'>('cards');
   const [createModalOpen, setCreateModalOpen] = useState(false);
@@ -55,155 +102,134 @@ export default function RolesManagementPage() {
   const [newRoleCode, setNewRoleCode] = useState('');
   const [newRoleDesc, setNewRoleDesc] = useState('');
 
-  const initialModules = [
-    'Employees Directory',
-    'Leave Management',
-    'Attendance & Shifts',
-    'Indian Payroll & Taxes',
-    'Approvals Command Center',
-    'Asset Inventory',
-    'Company Settings',
-    'Workforce Analytics & Reports',
-  ];
-
-  const [roles, setRoles] = useState<SystemRole[]>([
-    {
-      id: 'role-1',
-      name: 'Super Admin',
-      code: 'superadmin',
-      description: 'Full un-restricted system access across all 36 HRMS modules & company settings.',
-      userCount: 2,
-      isSystem: true,
-      permissions: initialModules.map((m) => ({
-        module: m,
-        canView: true,
-        canCreate: true,
-        canEdit: true,
-        canDelete: true,
-        canApprove: true,
-        canExport: true,
-      })),
-    },
-    {
-      id: 'role-2',
-      name: 'HR Manager',
-      code: 'hr_manager',
-      description: 'Full employee lifecycle management, attendance, leave approvals, and onboarding.',
-      userCount: 8,
-      isSystem: false,
-      permissions: initialModules.map((m) => ({
-        module: m,
-        canView: true,
-        canCreate: true,
-        canEdit: true,
-        canDelete: m !== 'Company Settings',
-        canApprove: true,
-        canExport: true,
-      })),
-    },
-    {
-      id: 'role-3',
-      name: 'Accounts & Payroll Officer',
-      code: 'accounts',
-      description: 'Access to salary structures, monthly payroll runs, LWP calculations, and tax reports.',
-      userCount: 4,
-      isSystem: false,
-      permissions: initialModules.map((m) => ({
-        module: m,
-        canView: m.includes('Payroll') || m.includes('Reports') || m.includes('Approvals'),
-        canCreate: m.includes('Payroll'),
-        canEdit: m.includes('Payroll'),
-        canDelete: false,
-        canApprove: m.includes('Payroll') || m.includes('Expenses'),
-        canExport: true,
-      })),
-    },
-    {
-      id: 'role-4',
-      name: 'Employee Self-Service',
-      code: 'employee',
-      description: 'Standard employee portal access for check-in/out, leave requests, and payslip downloads.',
-      userCount: 142,
-      isSystem: true,
-      permissions: initialModules.map((m) => ({
-        module: m,
-        canView: m.includes('Leave') || m.includes('Attendance') || m.includes('Payroll'),
-        canCreate: m.includes('Leave'),
-        canEdit: false,
-        canDelete: false,
-        canApprove: false,
-        canExport: false,
-      })),
-    },
-    {
-      id: 'role-5',
-      name: 'Recruitment & Talent Specialist',
-      code: 'recruitment_lead',
-      description: 'Custom role for applicant tracking, interviews, job postings, and offer letter generation.',
-      userCount: 3,
-      isSystem: false,
-      permissions: initialModules.map((m) => ({
-        module: m,
-        canView: m.includes('Employees') || m.includes('Reports'),
-        canCreate: m.includes('Employees'),
-        canEdit: m.includes('Employees'),
-        canDelete: false,
-        canApprove: false,
-        canExport: true,
-      })),
-    },
-  ]);
-
-  const handleCreateRole = (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!newRoleName || !newRoleCode) return;
-
-    const newRole: SystemRole = {
-      id: `role-${Date.now()}`,
-      name: newRoleName,
-      code: newRoleCode.toLowerCase().replace(/\s+/g, '_'),
-      description: newRoleDesc || 'Custom enterprise access role.',
-      userCount: 0,
-      isSystem: false,
-      permissions: initialModules.map((m) => ({
-        module: m,
-        canView: true,
-        canCreate: false,
-        canEdit: false,
-        canDelete: false,
-        canApprove: false,
-        canExport: false,
-      })),
-    };
-
-    setRoles([...roles, newRole]);
-    setCreateModalOpen(false);
-    setNewRoleName('');
-    setNewRoleCode('');
-    setNewRoleDesc('');
-    showToast('Custom Role created successfully!', 'success');
-  };
-
   const showToast = (message: string, type: 'success' | 'error') => {
     setToast({ message, type });
     setTimeout(() => setToast(null), 3000);
   };
 
-  const togglePermission = (roleId: string, moduleName: string, field: 'canView' | 'canCreate' | 'canEdit' | 'canDelete' | 'canApprove' | 'canExport') => {
-    setRoles((prev) =>
-      prev.map((role) => {
-        if (role.id !== roleId) return role;
-        if (role.isSystem && role.code === 'superadmin') return role; // Prevent locking superadmin
+  const fetchRoles = useCallback(async () => {
+    setLoading(true);
+    try {
+      const [rolesWithCountsRes, rolesListRes] = await Promise.allSettled([
+        axiosInstance.get('/access-control/ui/roles-with-counts'),
+        axiosInstance.get('/roles', { params: { limit: 100 } }),
+      ]);
 
-        const updatedPermissions = role.permissions.map((p) => {
-          if (p.module !== moduleName) return p;
-          return { ...p, [field]: !p[field] };
-        });
+      let rawRoles: any[] = [];
+      if (
+        rolesWithCountsRes.status === 'fulfilled' &&
+        rolesWithCountsRes.value.data?.success &&
+        Array.isArray(rolesWithCountsRes.value.data?.data)
+      ) {
+        rawRoles = rolesWithCountsRes.value.data.data;
+      } else if (
+        rolesListRes.status === 'fulfilled' &&
+        rolesListRes.value.data?.success &&
+        Array.isArray(rolesListRes.value.data?.data?.roles)
+      ) {
+        rawRoles = rolesListRes.value.data.data.roles;
+      }
 
-        return { ...role, permissions: updatedPermissions };
-      })
-    );
-    showToast('Permission matrix updated!', 'success');
+      const mapped: SystemRole[] = rawRoles.map((r: any) => {
+        const rawPerms = Array.isArray(r.permissions) ? r.permissions : [];
+        return {
+          id: String(r._id || r.id),
+          name: r.name || r.code || 'Unnamed Role',
+          code: r.code || '',
+          description: r.description || '',
+          userCount: Number(r.userCount || 0),
+          isSystem: Boolean(r.isSystemRole ?? r.isSystem),
+          rawPermissions: rawPerms,
+          permissions: buildModulePermissions(rawPerms),
+        };
+      });
+
+      setRoles(mapped);
+    } catch (error) {
+      console.error('Error fetching roles:', error);
+      setRoles([]);
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    fetchRoles();
+  }, [fetchRoles]);
+
+  const handleCreateRole = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!newRoleName.trim() || !newRoleCode.trim()) return;
+    setSaving(true);
+    try {
+      const defaultPermissions = MODULE_DEFINITIONS.map((m) => `${m.key}:read`);
+      const res = await axiosInstance.post('/roles', {
+        name: newRoleName.trim(),
+        code: newRoleCode.trim().toLowerCase().replace(/\s+/g, '_'),
+        description: newRoleDesc.trim() || undefined,
+        permissions: defaultPermissions,
+      });
+
+      if (res.data?.success) {
+        setCreateModalOpen(false);
+        setNewRoleName('');
+        setNewRoleCode('');
+        setNewRoleDesc('');
+        showToast('Custom Role created successfully!', 'success');
+        await fetchRoles();
+      } else {
+        showToast(res.data?.error?.message || 'Failed to create role', 'error');
+      }
+    } catch (error: any) {
+      showToast(
+        error?.response?.data?.error?.message ||
+          error?.response?.data?.message ||
+          'Failed to create role',
+        'error'
+      );
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const togglePermission = async (
+    roleId: string,
+    moduleName: string,
+    field: 'canView' | 'canCreate' | 'canEdit' | 'canDelete' | 'canApprove' | 'canExport'
+  ) => {
+    const targetRole = roles.find((r) => r.id === roleId);
+    if (!targetRole) return;
+    if (targetRole.isSystem && targetRole.code === 'superadmin') return;
+
+    const updatedPermissions = targetRole.permissions.map((p) => {
+      if (p.module !== moduleName) return p;
+      return { ...p, [field]: !p[field] };
+    });
+
+    const serialized = serializeModulePermissions(updatedPermissions);
+
+    try {
+      await axiosInstance.patch(`/roles/${roleId}/permissions`, {
+        permissions: serialized,
+      });
+
+      const updatedRole: SystemRole = {
+        ...targetRole,
+        rawPermissions: serialized,
+        permissions: updatedPermissions,
+      };
+
+      setRoles((prev) => prev.map((r) => (r.id === roleId ? updatedRole : r)));
+      if (selectedRole?.id === roleId) {
+        setSelectedRole(updatedRole);
+      }
+      showToast('Permission matrix updated!', 'success');
+    } catch (error: any) {
+      showToast(
+        error?.response?.data?.error?.message || 'Failed to update role permissions',
+        'error'
+      );
+    }
   };
 
   const filteredRoles = roles.filter(
@@ -241,13 +267,25 @@ export default function RolesManagementPage() {
           </p>
         </div>
 
-        <Button
-          onClick={() => setCreateModalOpen(true)}
-          className="bg-[#94cb3d] text-white hover:bg-[#82b632] rounded-lg text-xs font-medium"
-        >
-          <Plus className="h-4 w-4 mr-1.5" />
-          Create Custom Role
-        </Button>
+        <div className="flex items-center gap-2">
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={fetchRoles}
+            disabled={loading}
+            className="rounded-lg text-xs font-medium"
+          >
+            <RefreshCw className={`h-3.5 w-3.5 mr-1.5 ${loading ? 'animate-spin' : ''}`} />
+            Refresh
+          </Button>
+          <Button
+            onClick={() => setCreateModalOpen(true)}
+            className="bg-[#94cb3d] text-white hover:bg-[#82b632] rounded-lg text-xs font-medium"
+          >
+            <Plus className="h-4 w-4 mr-1.5" />
+            Create Custom Role
+          </Button>
+        </div>
       </div>
 
       {/* View Switcher & Search */}
@@ -287,8 +325,19 @@ export default function RolesManagementPage() {
         </div>
       </div>
 
-      {/* Role Cards View */}
-      {activeTab === 'cards' && (
+      {loading ? (
+        <div className="py-16 text-center text-xs font-medium text-zinc-500">
+          Loading roles from database...
+        </div>
+      ) : filteredRoles.length === 0 ? (
+        <Card className="rounded-xl border-zinc-200/80 dark:border-zinc-800">
+          <CardContent className="py-16 text-center">
+            <ShieldCheck className="h-10 w-10 text-zinc-300 dark:text-zinc-700 mx-auto mb-3" />
+            <p className="text-sm font-medium text-zinc-500">No roles found</p>
+          </CardContent>
+        </Card>
+      ) : activeTab === 'cards' ? (
+        /* Role Cards View */
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
           {filteredRoles.map((role) => (
             <Card key={role.id} className="rounded-xl hover:shadow-md transition-all border-zinc-200/80 dark:border-zinc-800">
@@ -320,7 +369,7 @@ export default function RolesManagementPage() {
 
               <CardContent className="pt-3 space-y-4">
                 <p className="text-xs text-zinc-600 dark:text-zinc-400 line-clamp-2">
-                  {role.description}
+                  {role.description || 'No description provided'}
                 </p>
 
                 <div className="flex items-center justify-between text-xs pt-2 border-t border-zinc-100 dark:border-zinc-800">
@@ -346,10 +395,8 @@ export default function RolesManagementPage() {
             </Card>
           ))}
         </div>
-      )}
-
-      {/* Permission Matrix Grid View */}
-      {activeTab === 'matrix' && (
+      ) : (
+        /* Permission Matrix Grid View */
         <Card className="rounded-xl border-zinc-200/80 dark:border-zinc-800">
           <CardContent className="p-0">
             <div className="overflow-x-auto">
@@ -365,18 +412,18 @@ export default function RolesManagementPage() {
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-zinc-200 dark:divide-zinc-800">
-                  {initialModules.map((moduleName) => (
-                    <tr key={moduleName} className="hover:bg-zinc-50/60 dark:hover:bg-zinc-950/40 transition-colors">
+                  {MODULE_DEFINITIONS.map((mod) => (
+                    <tr key={mod.key} className="hover:bg-zinc-50/60 dark:hover:bg-zinc-950/40 transition-colors">
                       <td className="px-4 py-3.5 text-xs font-bold text-zinc-900 dark:text-zinc-100">
-                        {moduleName}
+                        {mod.label}
                       </td>
                       {filteredRoles.map((role) => {
-                        const perm = role.permissions.find((p) => p.module === moduleName);
+                        const perm = role.permissions.find((p) => p.module === mod.label);
                         return (
                           <td key={role.id} className="px-4 py-3.5 text-center">
                             <div className="flex items-center justify-center gap-1">
                               <button
-                                onClick={() => togglePermission(role.id, moduleName, 'canView')}
+                                onClick={() => togglePermission(role.id, mod.label, 'canView')}
                                 className={`px-1.5 py-0.5 rounded text-[10px] font-bold ${
                                   perm?.canView ? 'bg-emerald-500/15 text-emerald-600' : 'bg-zinc-100 text-zinc-400'
                                 }`}
@@ -385,7 +432,7 @@ export default function RolesManagementPage() {
                                 View
                               </button>
                               <button
-                                onClick={() => togglePermission(role.id, moduleName, 'canCreate')}
+                                onClick={() => togglePermission(role.id, mod.label, 'canCreate')}
                                 className={`px-1.5 py-0.5 rounded text-[10px] font-bold ${
                                   perm?.canCreate ? 'bg-blue-500/15 text-blue-600' : 'bg-zinc-100 text-zinc-400'
                                 }`}
@@ -394,7 +441,7 @@ export default function RolesManagementPage() {
                                 Create
                               </button>
                               <button
-                                onClick={() => togglePermission(role.id, moduleName, 'canEdit')}
+                                onClick={() => togglePermission(role.id, mod.label, 'canEdit')}
                                 className={`px-1.5 py-0.5 rounded text-[10px] font-bold ${
                                   perm?.canEdit ? 'bg-amber-500/15 text-amber-600' : 'bg-zinc-100 text-zinc-400'
                                 }`}
@@ -469,8 +516,8 @@ export default function RolesManagementPage() {
                 <Button type="button" variant="outline" size="sm" onClick={() => setCreateModalOpen(false)}>
                   Cancel
                 </Button>
-                <Button type="submit" size="sm" className="bg-[#94cb3d] text-white hover:bg-[#82b632]">
-                  Create Role
+                <Button type="submit" size="sm" disabled={saving} className="bg-[#94cb3d] text-white hover:bg-[#82b632]">
+                  {saving ? 'Creating...' : 'Create Role'}
                 </Button>
               </div>
             </form>
@@ -529,7 +576,7 @@ export default function RolesManagementPage() {
 
             <div className="flex justify-end pt-3 border-t border-zinc-100 dark:border-zinc-800">
               <Button size="sm" className="bg-[#94cb3d] text-white" onClick={() => setEditRoleModalOpen(false)}>
-                Done & Save
+                Done
               </Button>
             </div>
           </div>

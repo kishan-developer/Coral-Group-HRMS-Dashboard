@@ -88,14 +88,12 @@ export const superadminNavigation: NavItem[] = [
     ],
   },
   {
-    name: 'Users & Employees',
+    name: 'Users',
     href: '/dashboard/superadmin/:userId/users',
     icon: Users,
     children: [
       { name: 'All Users', href: '/dashboard/superadmin/:userId/users', icon: Users, pageId: 'users' },
       { name: 'Create User', href: '/dashboard/superadmin/:userId/users/create', icon: UserPlus, pageId: 'users' },
-      { name: 'All Employees', href: '/dashboard/superadmin/:userId/employees', icon: UserCheck, pageId: 'employees' },
-      { name: 'Create Employee', href: '/dashboard/superadmin/:userId/employees/create', icon: UserPlus, pageId: 'employees' },
       { name: 'Onboarding Links', href: '/dashboard/hr_manager/:userId/onboarding', icon: Briefcase, pageId: 'onboarding' },
     ],
   },
@@ -107,6 +105,12 @@ export const superadminNavigation: NavItem[] = [
       { name: 'All Companies', href: '/dashboard/superadmin/:userId/companies', icon: Building2, pageId: 'companies' },
       { name: 'Create Company', href: '/dashboard/superadmin/:userId/companies/create', icon: Building2, pageId: 'companies' },
     ],
+  },
+  {
+    name: 'Sites & Locations',
+    href: '/dashboard/superadmin/:userId/locations',
+    icon: MapPin,
+    pageId: 'locations',
   },
   {
     name: 'Roles & Permissions',

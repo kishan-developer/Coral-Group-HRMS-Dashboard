@@ -14,18 +14,33 @@ interface AttendanceFiltersProps {
   value: AttendanceFilterState;
   onChange: (next: AttendanceFilterState) => void;
   onClear: () => void;
+  departments?: string[];
+  employees?: string[];
 }
 
-const departments = ['All Departments', 'Real Estate', 'Hotels', 'Saree Manufacturing', 'Corporate HO'];
-const employees = ['All Employees', 'Rahul Sharma', 'Priya Patel', 'Amit Kumar', 'Sneha Gupta', 'Vikram Rao'];
-const shifts = ['All Shifts', 'General (9:00 – 18:00)', 'Morning (6:00 – 14:00)', 'Evening (14:00 – 22:00)', 'Night (22:00 – 6:00)'];
+const shifts = [
+  'All Shifts',
+  'General Shift',
+  'Morning Shift',
+  'Evening Shift',
+  'Night Shift',
+];
 
-export default function AttendanceFilters({ value, onChange, onClear }: AttendanceFiltersProps) {
+export default function AttendanceFilters({
+  value,
+  onChange,
+  onClear,
+  departments = [],
+  employees = [],
+}: AttendanceFiltersProps) {
   const set = <K extends keyof AttendanceFilterState>(key: K, v: AttendanceFilterState[K]) =>
     onChange({ ...value, [key]: v });
 
+  const departmentOptions = ['All Departments', ...departments.filter((d) => d && d !== 'All Departments')];
+  const employeeOptions = ['All Employees', ...employees.filter((e) => e && e !== 'All Employees')];
+
   const baseSelect =
-    'rounded-lg border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-900 px-3 py-2 text-sm text-zinc-900 dark:text-zinc-50 focus:outline-none focus:ring-2 focus:ring-[#94cb3d]/50';
+    'rounded-sm border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-900 px-3 py-2 text-sm text-zinc-900 dark:text-zinc-50 focus:outline-none focus:ring-2 focus:ring-[#94cb3d]/50';
 
   return (
     <div className="sticky top-[72px] z-30 bg-zinc-50/95 dark:bg-black/95 backdrop-blur border-y border-zinc-200 dark:border-zinc-800 -mx-6 px-6 py-3">
@@ -40,21 +55,39 @@ export default function AttendanceFilters({ value, onChange, onClear }: Attendan
           />
         </div>
 
-        <select value={value.department} onChange={(e) => set('department', e.target.value)} className={baseSelect}>
-          {departments.map((d) => (
-            <option key={d} value={d}>{d}</option>
+        <select
+          value={value.department}
+          onChange={(e) => set('department', e.target.value)}
+          className={baseSelect}
+        >
+          {departmentOptions.map((d) => (
+            <option key={d} value={d}>
+              {d}
+            </option>
           ))}
         </select>
 
-        <select value={value.employee} onChange={(e) => set('employee', e.target.value)} className={baseSelect}>
-          {employees.map((e) => (
-            <option key={e} value={e}>{e}</option>
+        <select
+          value={value.employee}
+          onChange={(e) => set('employee', e.target.value)}
+          className={baseSelect}
+        >
+          {employeeOptions.map((e) => (
+            <option key={e} value={e}>
+              {e}
+            </option>
           ))}
         </select>
 
-        <select value={value.shift} onChange={(e) => set('shift', e.target.value)} className={baseSelect}>
+        <select
+          value={value.shift}
+          onChange={(e) => set('shift', e.target.value)}
+          className={baseSelect}
+        >
           {shifts.map((s) => (
-            <option key={s} value={s}>{s}</option>
+            <option key={s} value={s}>
+              {s}
+            </option>
           ))}
         </select>
 

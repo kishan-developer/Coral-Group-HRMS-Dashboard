@@ -2,12 +2,24 @@
 
 import { PieChart } from 'lucide-react';
 
-export default function SalaryBreakdownChart() {
+interface SalaryBreakdownChartProps {
+  basicPct?: number;
+  allowancesPct?: number;
+  bonusesPct?: number;
+  deductionsPct?: number;
+}
+
+export default function SalaryBreakdownChart({
+  basicPct = 0,
+  allowancesPct = 0,
+  bonusesPct = 0,
+  deductionsPct = 0,
+}: SalaryBreakdownChartProps) {
   const breakdown = [
-    { label: 'Basic Salary', value: 55, color: 'bg-blue-500' },
-    { label: 'Allowances', value: 25, color: 'bg-green-500' },
-    { label: 'Bonuses', value: 10, color: 'bg-purple-500' },
-    { label: 'Deductions', value: 10, color: 'bg-red-500' },
+    { label: 'Basic Salary', value: basicPct, color: 'bg-blue-500' },
+    { label: 'Allowances', value: allowancesPct, color: 'bg-green-500' },
+    { label: 'Bonuses', value: bonusesPct, color: 'bg-purple-500' },
+    { label: 'Deductions', value: deductionsPct, color: 'bg-red-500' },
   ];
 
   return (
@@ -20,10 +32,10 @@ export default function SalaryBreakdownChart() {
         <div className="relative w-48 h-48">
           <svg viewBox="0 0 36 36" className="w-full h-full transform -rotate-90">
             <circle cx="18" cy="18" r="15.915" fill="none" stroke="#e5e7eb" strokeWidth="3" />
-            <circle cx="18" cy="18" r="15.915" fill="none" stroke="#3b82f6" strokeWidth="3" strokeDasharray="55 100" strokeDashoffset="0" />
-            <circle cx="18" cy="18" r="15.915" fill="none" stroke="#22c55e" strokeWidth="3" strokeDasharray="25 100" strokeDashoffset="-55" />
-            <circle cx="18" cy="18" r="15.915" fill="none" stroke="#a855f7" strokeWidth="3" strokeDasharray="10 100" strokeDashoffset="-80" />
-            <circle cx="18" cy="18" r="15.915" fill="none" stroke="#ef4444" strokeWidth="3" strokeDasharray="10 100" strokeDashoffset="-90" />
+            <circle cx="18" cy="18" r="15.915" fill="none" stroke="#3b82f6" strokeWidth="3" strokeDasharray={`${basicPct} 100`} strokeDashoffset="0" />
+            <circle cx="18" cy="18" r="15.915" fill="none" stroke="#22c55e" strokeWidth="3" strokeDasharray={`${allowancesPct} 100`} strokeDashoffset={`-${basicPct}`} />
+            <circle cx="18" cy="18" r="15.915" fill="none" stroke="#a855f7" strokeWidth="3" strokeDasharray={`${bonusesPct} 100`} strokeDashoffset={`-${basicPct + allowancesPct}`} />
+            <circle cx="18" cy="18" r="15.915" fill="none" stroke="#ef4444" strokeWidth="3" strokeDasharray={`${deductionsPct} 100`} strokeDashoffset={`-${basicPct + allowancesPct + bonusesPct}`} />
           </svg>
         </div>
       </div>

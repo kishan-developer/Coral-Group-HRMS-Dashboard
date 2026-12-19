@@ -7,7 +7,7 @@ import { ArrowLeft, Edit3, User as UserIcon, Mail, Shield, Building, Calendar } 
 import { Card, CardHeader, CardTitle, CardDescription, CardContent } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
-import { getToken } from '@/lib/auth';
+import axiosInstance from '@/lib/axiosInstance';
 
 interface User {
   _id: string;
@@ -31,44 +31,30 @@ export default function UserView() {
   const router = useRouter();
   const adminUserId = params.userId as string;
   const userId = params.id as string;
-  const BACKEND_URL = process.env.NEXT_PUBLIC_API_URL || '';
   const [user, setUser] = useState<User | null>(null);
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
     const fetchUser = async () => {
       try {
-        const token = getToken();
-        const getApiUrl = (path: string) => {
-          const envUrl = process.env.NEXT_PUBLIC_API_URL || '';
-          let base = envUrl.trim().replace(/\/+$/, '');
-          if (!base.endsWith('/api/v1')) {
-            base = base.endsWith('/api') ? `${base}/v1` : `${base}/api/v1`;
-          }
-          return `${base}/${path.replace(/^\/+/, '')}`;
-        };
+        const response = await axiosInstance.get(`/users/${userId}`);
+        const data = response.data;
 
-        const response = await fetch(getApiUrl(`users/${userId}`), {
-          headers: {
-            'Authorization': `Bearer ${token}`,
-          },
-        });
-        const data = await response.json();
-        
-        if (data.success && data.data) {
+        if (data?.success && data?.data) {
           setUser(data.data);
         } else {
-          console.error('Failed to fetch user:', data.message);
+          setUser(null);
         }
       } catch (error) {
         console.error('Error fetching user:', error);
+        setUser(null);
       } finally {
         setLoading(false);
       }
     };
 
     fetchUser();
-  }, [userId, BACKEND_URL]);
+  }, [userId]);
 
   if (loading) {
     return (
@@ -190,11 +176,11 @@ export default function UserView() {
           <CardContent className="space-y-4">
             <div className="flex justify-between py-2 border-b border-zinc-100 dark:border-zinc-800">
               <span className="text-xs font-medium text-zinc-500">Company Name</span>
-              <span className="text-xs font-medium text-zinc-900 dark:text-zinc-100">{user.employeeDetails?.company || 'Coral Group'}</span>
+              <span className="text-xs font-medium text-zinc-900 dark:text-zinc-100">{user.employeeDetails?.company || '—'}</span>
             </div>
             <div className="flex justify-between py-2 border-b border-zinc-100 dark:border-zinc-800">
               <span className="text-xs font-medium text-zinc-500">Department</span>
-              <span className="text-xs font-medium text-zinc-900 dark:text-zinc-100">{user.employeeDetails?.department || 'General'}</span>
+              <span className="text-xs font-medium text-zinc-900 dark:text-zinc-100">{user.employeeDetails?.department || '—'}</span>
             </div>
             <div className="flex justify-between py-2 border-b border-zinc-100 dark:border-zinc-800">
               <span className="text-xs font-medium text-zinc-500">Account Created</span>

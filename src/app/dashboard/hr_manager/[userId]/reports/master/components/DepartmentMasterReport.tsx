@@ -2,13 +2,18 @@
 
 import { Building2, TrendingUp } from 'lucide-react';
 
-export default function DepartmentMasterReport() {
-  const departments = [
-    { code: 'D001', name: 'Sales', head: 'John Doe', employees: 45 },
-    { code: 'D002', name: 'HR', head: 'Jane Smith', employees: 12 },
-    { code: 'D003', name: 'IT', head: 'Mike Johnson', employees: 30 },
-  ];
+export interface DepartmentMasterRow {
+  code: string;
+  name: string;
+  head: string;
+  employees: number;
+}
 
+interface DepartmentMasterReportProps {
+  departments?: DepartmentMasterRow[];
+}
+
+export default function DepartmentMasterReport({ departments = [] }: DepartmentMasterReportProps) {
   return (
     <div className="bg-white dark:bg-zinc-900 rounded-xl border border-zinc-200 dark:border-zinc-800 p-6">
       <h2 className="text-lg font-semibold text-zinc-900 dark:text-zinc-100 mb-4 flex items-center gap-2">
@@ -27,14 +32,22 @@ export default function DepartmentMasterReport() {
             </tr>
           </thead>
           <tbody>
-            {departments.map((dept, index) => (
-              <tr key={index} className="border-b border-zinc-100 dark:border-zinc-800">
-                <td className="py-2 px-3 text-xs text-zinc-900 dark:text-zinc-100">{dept.code}</td>
-                <td className="py-2 px-3 text-xs text-zinc-600 dark:text-zinc-400">{dept.name}</td>
-                <td className="py-2 px-3 text-xs text-zinc-600 dark:text-zinc-400">{dept.head}</td>
-                <td className="py-2 px-3 text-xs text-zinc-600 dark:text-zinc-400">{dept.employees}</td>
+            {departments.length === 0 ? (
+              <tr>
+                <td colSpan={4} className="py-6 px-3 text-center text-xs text-zinc-500 dark:text-zinc-400">
+                  No departments found.
+                </td>
               </tr>
-            ))}
+            ) : (
+              departments.map((dept, index) => (
+                <tr key={index} className="border-b border-zinc-100 dark:border-zinc-800">
+                  <td className="py-2 px-3 text-xs text-zinc-900 dark:text-zinc-100">{dept.code || '-'}</td>
+                  <td className="py-2 px-3 text-xs text-zinc-600 dark:text-zinc-400">{dept.name}</td>
+                  <td className="py-2 px-3 text-xs text-zinc-600 dark:text-zinc-400">{dept.head || '-'}</td>
+                  <td className="py-2 px-3 text-xs text-zinc-600 dark:text-zinc-400">{dept.employees}</td>
+                </tr>
+              ))
+            )}
           </tbody>
         </table>
       </div>

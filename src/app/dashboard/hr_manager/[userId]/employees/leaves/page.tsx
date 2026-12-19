@@ -6,7 +6,7 @@ import { Search, Filter, Calendar, User, Check, X, Clock, MoreVertical } from 'l
 import Card from '@/components/ui/Card/Card';
 import Button from '@/components/ui/Button/Button';
 import Badge from '@/components/ui/Badge/Badge';
-import { getToken } from '@/lib/auth';
+import axiosInstance from '@/lib/axiosInstance';
 
 interface Leave {
   _id: string;
@@ -33,8 +33,7 @@ interface User {
 export default function EmployeeLeavesPage() {
   const params = useParams();
   const userId = params.userId as string;
-  const BACKEND_URL = process.env.NEXT_PUBLIC_API_URL || '';
-  
+
   const [leaves, setLeaves] = useState<Leave[]>([]);
   const [users, setUsers] = useState<Record<string, User>>({});
   const [loading, setLoading] = useState(true);
@@ -50,18 +49,14 @@ export default function EmployeeLeavesPage() {
   const fetchLeaves = async () => {
     try {
       setLoading(true);
-      const token = getToken();
-      const response = await fetch(`${BACKEND_URL}/api/v1/leaves`, {
-        headers: {
-          'Authorization': `Bearer ${token}`,
-        },
-      });
-      const data = await response.json();
-      if (data.success) {
-        setLeaves(data.data.items || data.data || []);
+      const res = await axiosInstance.get('/leaves');
+      const data = res.data;
+      if (data?.success) {
+        setLeaves(data.data?.items || data.data?.leaves || (Array.isArray(data.data) ? data.data : []));
       }
     } catch (error) {
       console.error('Error fetching leaves:', error);
+      setLeaves([]);
     } finally {
       setLoading(false);
     }
@@ -69,16 +64,11 @@ export default function EmployeeLeavesPage() {
 
   const fetchUsers = async () => {
     try {
-      const token = getToken();
-      const response = await fetch(`${BACKEND_URL}/api/v1/users`, {
-        headers: {
-          'Authorization': `Bearer ${token}`,
-        },
-      });
-      const data = await response.json();
-      if (data.success) {
+      const res = await axiosInstance.get('/users', { params: { limit: 100 } });
+      const data = res.data;
+      if (data?.success) {
         const userMap: Record<string, User> = {};
-        const usersList = data.data.items || data.data || [];
+        const usersList = data.data?.users || data.data?.items || (Array.isArray(data.data) ? data.data : []);
         usersList.forEach((user: User) => {
           userMap[user._id] = user;
         });
@@ -91,21 +81,11 @@ export default function EmployeeLeavesPage() {
 
   const handleApprove = async (leaveId: string) => {
     try {
-      const token = getToken();
-      const response = await fetch(`${BACKEND_URL}/api/v1/leaves/${leaveId}/approve`, {
-        method: 'PUT',
-        headers: {
-          'Content-Type': 'application/json',
-          'Authorization': `Bearer ${token}`,
-        },
-        body: JSON.stringify({
-          approvedBy: userId,
-          managerNotes: 'Approved by HR Manager',
-        }),
+      await axiosInstance.put(`/leaves/${leaveId}/approve`, {
+        approvedBy: userId,
+        managerNotes: 'Approved by HR Manager',
       });
-      if (response.ok) {
-        fetchLeaves();
-      }
+      fetchLeaves();
     } catch (error) {
       console.error('Error approving leave:', error);
     }
@@ -113,21 +93,11 @@ export default function EmployeeLeavesPage() {
 
   const handleReject = async (leaveId: string) => {
     try {
-      const token = getToken();
-      const response = await fetch(`${BACKEND_URL}/api/v1/leaves/${leaveId}/reject`, {
-        method: 'PUT',
-        headers: {
-          'Content-Type': 'application/json',
-          'Authorization': `Bearer ${token}`,
-        },
-        body: JSON.stringify({
-          approvedBy: userId,
-          rejectionReason: 'Rejected by HR Manager',
-        }),
+      await axiosInstance.put(`/leaves/${leaveId}/reject`, {
+        approvedBy: userId,
+        rejectionReason: 'Rejected by HR Manager',
       });
-      if (response.ok) {
-        fetchLeaves();
-      }
+      fetchLeaves();
     } catch (error) {
       console.error('Error rejecting leave:', error);
     }

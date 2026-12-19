@@ -2,7 +2,27 @@
 
 import { Users, DollarSign, Wallet, Clock, TrendingUp } from 'lucide-react';
 
-export default function PayrollOverviewWidgets() {
+interface PayrollOverviewWidgetsProps {
+  totalEmployees?: number;
+  grossSalary?: number;
+  netSalary?: number;
+  pendingCount?: number;
+  lastMonthNet?: number;
+}
+
+const formatCompact = (amount: number) => {
+  if (amount >= 1000000) return `₹${(amount / 1000000).toFixed(1)}M`;
+  if (amount >= 100000) return `₹${(amount / 100000).toFixed(1)}L`;
+  return `₹${amount.toLocaleString('en-IN')}`;
+};
+
+export default function PayrollOverviewWidgets({
+  totalEmployees = 0,
+  grossSalary = 0,
+  netSalary = 0,
+  pendingCount = 0,
+  lastMonthNet = 0,
+}: PayrollOverviewWidgetsProps) {
   return (
     <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3">
       {/* Total Employees in Payroll */}
@@ -13,7 +33,7 @@ export default function PayrollOverviewWidgets() {
           </div>
           <span className="text-xs font-medium text-zinc-500 dark:text-zinc-400">Total Employees</span>
         </div>
-        <div className="text-2xl font-bold text-zinc-900 dark:text-zinc-100">250</div>
+        <div className="text-2xl font-bold text-zinc-900 dark:text-zinc-100">{totalEmployees}</div>
         <div className="text-xs text-zinc-500 mt-1">In payroll</div>
       </div>
 
@@ -25,7 +45,7 @@ export default function PayrollOverviewWidgets() {
           </div>
           <span className="text-xs font-medium text-zinc-500 dark:text-zinc-400">Gross Salary</span>
         </div>
-        <div className="text-2xl font-bold text-zinc-900 dark:text-zinc-100">₹2.5M</div>
+        <div className="text-2xl font-bold text-zinc-900 dark:text-zinc-100">{formatCompact(grossSalary)}</div>
         <div className="text-xs text-zinc-500 mt-1">This month</div>
       </div>
 
@@ -37,7 +57,7 @@ export default function PayrollOverviewWidgets() {
           </div>
           <span className="text-xs font-medium text-zinc-500 dark:text-zinc-400">Net Salary</span>
         </div>
-        <div className="text-2xl font-bold text-zinc-900 dark:text-zinc-100">₹2.1M</div>
+        <div className="text-2xl font-bold text-zinc-900 dark:text-zinc-100">{formatCompact(netSalary)}</div>
         <div className="text-xs text-zinc-500 mt-1">This month</div>
       </div>
 
@@ -49,7 +69,7 @@ export default function PayrollOverviewWidgets() {
           </div>
           <span className="text-xs font-medium text-zinc-500 dark:text-zinc-400">Pending</span>
         </div>
-        <div className="text-2xl font-bold text-yellow-600 dark:text-yellow-400">12</div>
+        <div className="text-2xl font-bold text-yellow-600 dark:text-yellow-400">{pendingCount}</div>
         <div className="text-xs text-zinc-500 mt-1">Awaiting approval</div>
       </div>
 
@@ -61,7 +81,7 @@ export default function PayrollOverviewWidgets() {
           </div>
           <span className="text-xs font-medium text-zinc-500 dark:text-zinc-400">Last Month</span>
         </div>
-        <div className="text-2xl font-bold text-zinc-900 dark:text-zinc-100">₹2.3M</div>
+        <div className="text-2xl font-bold text-zinc-900 dark:text-zinc-100">{formatCompact(lastMonthNet)}</div>
         <div className="text-xs text-zinc-500 mt-1">Net paid</div>
       </div>
     </div>

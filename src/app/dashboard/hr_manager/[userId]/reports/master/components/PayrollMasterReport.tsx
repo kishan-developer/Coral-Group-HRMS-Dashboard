@@ -2,7 +2,17 @@
 
 import { DollarSign, Shield } from 'lucide-react';
 
-export default function PayrollMasterReport() {
+export interface PayrollMasterStructureRow {
+  name: string;
+  assignedEmployees: number;
+  status: string;
+}
+
+interface PayrollMasterReportProps {
+  structures?: PayrollMasterStructureRow[];
+}
+
+export default function PayrollMasterReport({ structures = [] }: PayrollMasterReportProps) {
   return (
     <div className="bg-white dark:bg-zinc-900 rounded-xl border border-zinc-200 dark:border-zinc-800 p-6">
       <h2 className="text-lg font-semibold text-zinc-900 dark:text-zinc-100 mb-4 flex items-center gap-2">
@@ -22,16 +32,21 @@ export default function PayrollMasterReport() {
               </tr>
             </thead>
             <tbody>
-              <tr className="border-b border-zinc-100 dark:border-zinc-800">
-                <td className="py-2 px-3 text-xs text-zinc-900 dark:text-zinc-100">Executive Level</td>
-                <td className="py-2 px-3 text-xs text-zinc-600 dark:text-zinc-400">150</td>
-                <td className="py-2 px-3 text-xs text-green-600">Active</td>
-              </tr>
-              <tr className="border-b border-zinc-100 dark:border-zinc-800">
-                <td className="py-2 px-3 text-xs text-zinc-900 dark:text-zinc-100">Manager Level</td>
-                <td className="py-2 px-3 text-xs text-zinc-600 dark:text-zinc-400">50</td>
-                <td className="py-2 px-3 text-xs text-green-600">Active</td>
-              </tr>
+              {structures.length === 0 ? (
+                <tr>
+                  <td colSpan={3} className="py-6 px-3 text-center text-xs text-zinc-500 dark:text-zinc-400">
+                    No salary structures configured.
+                  </td>
+                </tr>
+              ) : (
+                structures.map((s, idx) => (
+                  <tr key={idx} className="border-b border-zinc-100 dark:border-zinc-800">
+                    <td className="py-2 px-3 text-xs text-zinc-900 dark:text-zinc-100">{s.name}</td>
+                    <td className="py-2 px-3 text-xs text-zinc-600 dark:text-zinc-400">{s.assignedEmployees}</td>
+                    <td className="py-2 px-3 text-xs text-green-600">{s.status}</td>
+                  </tr>
+                ))
+              )}
             </tbody>
           </table>
         </div>

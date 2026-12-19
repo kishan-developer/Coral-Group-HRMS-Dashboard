@@ -1,26 +1,64 @@
 'use client';
 
-import { useState } from 'react';
-import { AlertTriangle, Eye, CheckCircle2, ShieldAlert, X } from 'lucide-react';
-import { Card, CardContent } from '@/components/ui/card';
+import { useEffect, useState } from 'react';
+import { AlertTriangle, Eye, CheckCircle2, ShieldAlert } from 'lucide-react';
+import { Card } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
+import axiosInstance from '@/lib/axiosInstance';
 
-const initialAlerts = [
-  { id: 1, type: 'Missing Attendance Sync', detail: 'Biometric server disconnected for 4 staff members in Real Estate site', severity: 'warning' as const, vertical: 'Real Estate & Infra', date: '10m ago' },
-  { id: 2, type: 'Geofence Mismatch', detail: 'GPS check-in location outside assigned hotel property boundary', severity: 'error' as const, vertical: 'Hotels & Hospitality', date: '25m ago' },
-  { id: 3, type: 'Facial Verification Fail', detail: 'Photo match score below 85% threshold for 2 morning check-ins', severity: 'warning' as const, vertical: 'Saree Manufacturing', date: '1h ago' },
-  { id: 4, type: 'Work Permit Expiring', detail: '3 employee statutory IDs and work permits expiring within 7 days', severity: 'info' as const, vertical: 'Corporate Head Office', date: '2h ago' },
-  { id: 5, type: 'Mobile Sync Latency', detail: 'Field agent mobile app sync delayed by 45 minutes', severity: 'warning' as const, vertical: 'Real Estate & Infra', date: '3h ago' },
-];
+interface AlertItem {
+  id: string;
+  type: string;
+  detail: string;
+  severity: 'warning' | 'error' | 'info';
+  vertical: string;
+  date: string;
+}
 
 export default function AlertsTable() {
-  const [alertsList, setAlertsList] = useState(initialAlerts);
-  const [selectedAlert, setSelectedAlert] = useState<typeof initialAlerts[0] | null>(null);
+  const [alertsList, setAlertsList] = useState<AlertItem[]>([]);
+  const [selectedAlert, setSelectedAlert] = useState<AlertItem | null>(null);
+  const [loading, setLoading] = useState(true);
 
-  const handleResolveAlert = (id: number) => {
-    setAlertsList((prev) => prev.filter((a) => a.id !== id));
-    setSelectedAlert(null);
+  useEffect(() => {
+    let mounted = true;
+    const fetchAlerts = async () => {
+      try {
+        const res = await axiosInstance.get('/dashboard/alerts');
+        const rows = Array.isArray(res.data?.data) ? res.data.data : [];
+        if (mounted) {
+          setAlertsList(
+            rows.map((a: any, idx: number) => ({
+              id: String(a._id || a.id || idx),
+              type: a.type || a.title || 'Compliance Alert',
+              detail: a.detail || a.message || a.description || '—',
+              severity: a.severity === 'error' || a.severity === 'warning' ? a.severity : 'info',
+              vertical: a.vertical || a.department || 'General',
+              date: a.date || (a.createdAt ? new Date(a.createdAt).toLocaleString() : '—'),
+            }))
+          );
+        }
+      } catch {
+        if (mounted) setAlertsList([]);
+      } finally {
+        if (mounted) setLoading(false);
+      }
+    };
+    fetchAlerts();
+    return () => {
+      mounted = false;
+    };
+  }, []);
+
+  const handleResolveAlert = async (id: string) => {
+    try {
+      await axiosInstance.put(`/dashboard/alerts/${id}/resolve`);
+      setAlertsList((prev) => prev.filter((a) => a.id !== id));
+      setSelectedAlert(null);
+    } catch (err) {
+      console.error('Failed to resolve alert:', err);
+    }
   };
 
   return (
@@ -81,10 +119,16 @@ export default function AlertsTable() {
             </tr>
           </thead>
           <tbody className="divide-y divide-zinc-200 dark:divide-zinc-800">
-            {alertsList.length === 0 ? (
+            {loading ? (
+              <tr>
+                <td colSpan={6} className="text-center py-8 text-zinc-400 text-xs">
+                  Loading alerts...
+                </td>
+              </tr>
+            ) : alertsList.length === 0 ? (
               <tr>
                 <td colSpan={6} className="text-center py-8 text-zinc-400 text-xs font-bold">
-                  All compliance alerts have been resolved cleanly!
+                  No open compliance alerts.
                 </td>
               </tr>
             ) : (

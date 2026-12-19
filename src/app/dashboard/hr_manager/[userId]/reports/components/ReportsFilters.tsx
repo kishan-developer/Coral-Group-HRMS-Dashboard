@@ -1,21 +1,44 @@
 'use client';
 
-import { Calendar, Building2, MapPin, FileText, Search } from 'lucide-react';
+import { Calendar, Building2, FileText, Search } from 'lucide-react';
 
-export default function ReportsFilters() {
+interface ReportsFiltersProps {
+  departments?: string[];
+  employees?: Array<{ id: string; name: string }>;
+  selectedDepartment?: string;
+  onDepartmentChange?: (val: string) => void;
+  selectedEmployee?: string;
+  onEmployeeChange?: (val: string) => void;
+  selectedType?: string;
+  onTypeChange?: (val: string) => void;
+  searchQuery?: string;
+  onSearchChange?: (val: string) => void;
+}
+
+export default function ReportsFilters({
+  departments = [],
+  employees = [],
+  selectedDepartment = '',
+  onDepartmentChange,
+  selectedEmployee = '',
+  onEmployeeChange,
+  selectedType = '',
+  onTypeChange,
+  searchQuery = '',
+  onSearchChange,
+}: ReportsFiltersProps) {
   return (
     <div className="flex flex-wrap gap-4">
       {/* Date Range */}
-      <div className="flex-1 min-w-[200px]">
+      <div className="flex-1 min-w-[180px]">
         <label className="block text-sm font-medium text-zinc-700 dark:text-zinc-300 mb-2">
           <div className="flex items-center gap-2">
             <Calendar className="h-4 w-4" />
-            Date Range
+            Date
           </div>
         </label>
         <input
-          type="text"
-          placeholder="Select Date Range"
+          type="month"
           className="w-full px-3 py-2 border border-zinc-300 dark:border-zinc-700 rounded-lg bg-white dark:bg-zinc-800 text-zinc-900 dark:text-zinc-100 focus:ring-2 focus:ring-[#94cb3d] focus:border-transparent"
         />
       </div>
@@ -28,39 +51,30 @@ export default function ReportsFilters() {
             Department
           </div>
         </label>
-        <select className="w-full px-3 py-2 border border-zinc-300 dark:border-zinc-700 rounded-lg bg-white dark:bg-zinc-800 text-zinc-900 dark:text-zinc-100 focus:ring-2 focus:ring-[#94cb3d] focus:border-transparent">
+        <select
+          value={selectedDepartment}
+          onChange={(e) => onDepartmentChange?.(e.target.value)}
+          className="w-full px-3 py-2 border border-zinc-300 dark:border-zinc-700 rounded-lg bg-white dark:bg-zinc-800 text-zinc-900 dark:text-zinc-100 focus:ring-2 focus:ring-[#94cb3d] focus:border-transparent"
+        >
           <option value="">All Departments</option>
-          <option value="sales">Sales</option>
-          <option value="hr">HR</option>
-          <option value="it">IT</option>
-          <option value="finance">Finance</option>
-        </select>
-      </div>
-
-      {/* Branch */}
-      <div className="flex-1 min-w-[160px]">
-        <label className="block text-sm font-medium text-zinc-700 dark:text-zinc-300 mb-2">
-          <div className="flex items-center gap-2">
-            <MapPin className="h-4 w-4" />
-            Branch
-          </div>
-        </label>
-        <select className="w-full px-3 py-2 border border-zinc-300 dark:border-zinc-700 rounded-lg bg-white dark:bg-zinc-800 text-zinc-900 dark:text-zinc-100 focus:ring-2 focus:ring-[#94cb3d] focus:border-transparent">
-          <option value="">All Branches</option>
-          <option value="headquarters">Headquarters</option>
-          <option value="north">North Branch</option>
-          <option value="south">South Branch</option>
+          {departments.map((d) => (
+            <option key={d} value={d}>{d}</option>
+          ))}
         </select>
       </div>
 
       {/* Employee */}
       <div className="flex-1 min-w-[160px]">
         <label className="block text-sm font-medium text-zinc-700 dark:text-zinc-300 mb-2">Employee</label>
-        <select className="w-full px-3 py-2 border border-zinc-300 dark:border-zinc-700 rounded-lg bg-white dark:bg-zinc-800 text-zinc-900 dark:text-zinc-100 focus:ring-2 focus:ring-[#94cb3d] focus:border-transparent">
+        <select
+          value={selectedEmployee}
+          onChange={(e) => onEmployeeChange?.(e.target.value)}
+          className="w-full px-3 py-2 border border-zinc-300 dark:border-zinc-700 rounded-lg bg-white dark:bg-zinc-800 text-zinc-900 dark:text-zinc-100 focus:ring-2 focus:ring-[#94cb3d] focus:border-transparent"
+        >
           <option value="">All Employees</option>
-          <option value="1">Rahul Sharma</option>
-          <option value="2">Amit Kumar</option>
-          <option value="3">Priya Singh</option>
+          {employees.map((e) => (
+            <option key={e.id} value={e.id}>{e.name}</option>
+          ))}
         </select>
       </div>
 
@@ -72,28 +86,22 @@ export default function ReportsFilters() {
             Report Type
           </div>
         </label>
-        <select className="w-full px-3 py-2 border border-zinc-300 dark:border-zinc-700 rounded-lg bg-white dark:bg-zinc-800 text-zinc-900 dark:text-zinc-100 focus:ring-2 focus:ring-[#94cb3d] focus:border-transparent">
+        <select
+          value={selectedType}
+          onChange={(e) => onTypeChange?.(e.target.value)}
+          className="w-full px-3 py-2 border border-zinc-300 dark:border-zinc-700 rounded-lg bg-white dark:bg-zinc-800 text-zinc-900 dark:text-zinc-100 focus:ring-2 focus:ring-[#94cb3d] focus:border-transparent"
+        >
           <option value="">All Types</option>
           <option value="hr">HR Reports</option>
           <option value="attendance">Attendance Reports</option>
           <option value="payroll">Payroll Reports</option>
           <option value="leave">Leave Reports</option>
-        </select>
-      </div>
-
-      {/* Status */}
-      <div className="flex-1 min-w-[140px]">
-        <label className="block text-sm font-medium text-zinc-700 dark:text-zinc-300 mb-2">Status</label>
-        <select className="w-full px-3 py-2 border border-zinc-300 dark:border-zinc-700 rounded-lg bg-white dark:bg-zinc-800 text-zinc-900 dark:text-zinc-100 focus:ring-2 focus:ring-[#94cb3d] focus:border-transparent">
-          <option value="">All Status</option>
-          <option value="completed">Completed</option>
-          <option value="pending">Pending</option>
-          <option value="failed">Failed</option>
+          <option value="performance">Performance Reports</option>
         </select>
       </div>
 
       {/* Search */}
-      <div className="flex-1 min-w-[250px]">
+      <div className="flex-1 min-w-[220px]">
         <label className="block text-sm font-medium text-zinc-700 dark:text-zinc-300 mb-2">
           <div className="flex items-center gap-2">
             <Search className="h-4 w-4" />
@@ -102,6 +110,8 @@ export default function ReportsFilters() {
         </label>
         <input
           type="text"
+          value={searchQuery}
+          onChange={(e) => onSearchChange?.(e.target.value)}
           placeholder="Report Name, ID..."
           className="w-full px-3 py-2 border border-zinc-300 dark:border-zinc-700 rounded-lg bg-white dark:bg-zinc-800 text-zinc-900 dark:text-zinc-100 focus:ring-2 focus:ring-[#94cb3d] focus:border-transparent"
         />

@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useMemo, useState } from 'react';
+import axiosInstance from '@/lib/axiosInstance';
 import ReportsFilters, { DEFAULT_REPORTS_FILTERS, ReportsFilterState } from './components/ReportsFilters';
 import ReportsKPIs from './components/ReportsKPIs';
 import ReportsTable from './components/ReportsTable';
@@ -10,18 +11,169 @@ import ReportsAlerts from './components/ReportsAlerts';
 import ExportCenter from './components/ExportCenter';
 import RoleBanner from './components/RoleBanner';
 import DetailedLogModal from './components/DetailedLogModal';
-import { REPORT_ROWS, LEAVE_ROWS, REGULARIZATION_ROWS, ReportRow, Role } from './components/reportsData';
+import {
+  LeaveRecord,
+  RegularizationRecord,
+  ReportRow,
+  ReportStatus,
+  Role,
+} from './components/reportsData';
 
-// Manager's allowed department (demo)
-const MANAGER_DEPT = 'Real Estate';
+const parseHoursToDecimal = (val: any): number => {
+  if (typeof val === 'number' && !Number.isNaN(val)) return val;
+  const s = String(val || '');
+  const m = s.match(/(\d+)h\s*(\d+)m/i);
+  if (m) return Number(m[1]) + Number(m[2]) / 60;
+  const num = parseFloat(s);
+  return Number.isNaN(num) ? 0 : num;
+};
+
+const normalizeReportStatus = (raw?: string): ReportStatus => {
+  const s = String(raw || '').toLowerCase();
+  if (s === 'present') return 'Present';
+  if (s === 'late') return 'Late';
+  if (s === 'leave' || s === 'on leave') return 'Leave';
+  if (s === 'early out' || s === 'early-out') return 'Early Out';
+  return 'Absent';
+};
 
 export default function AttendanceReportsPage() {
   const [role, setRole] = useState<Role>('admin');
   const [draft, setDraft] = useState<ReportsFilterState>(DEFAULT_REPORTS_FILTERS);
   const [applied, setApplied] = useState<ReportsFilterState>(DEFAULT_REPORTS_FILTERS);
+  const [reportRows, setReportRows] = useState<ReportRow[]>([]);
+  const [leaveRows, setLeaveRows] = useState<LeaveRecord[]>([]);
+  const [regRows, setRegRows] = useState<RegularizationRecord[]>([]);
   const [selected, setSelected] = useState<ReportRow | null>(null);
   const [logOpen, setLogOpen] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
+
+  useEffect(() => {
+    let mounted = true;
+    const loadReports = async () => {
+      try {
+        const [liveRes, leavesRes, regRes] = await Promise.allSettled([
+          axiosInstance.get('/attendance/live-overview', { params: { date: applied.to } }),
+          axiosInstance.get('/leaves'),
+          axiosInstance.get('/regularization'),
+        ]);
+
+        if (!mounted) return;
+
+        const liveRecords =
+          liveRes.status === 'fulfilled' && Array.isArray(liveRes.value.data?.data?.records)
+            ? liveRes.value.data.data.records
+            : [];
+
+        setReportRows(
+          liveRecords.map((r: any, idx: number) => ({
+            id: String(r.id || r.userId || idx),
+            empId: r.employeeId || String(r.id || idx),
+            name: r.name || 'Employee',
+            department: r.department || 'General',
+            shift: r.shift || 'General',
+            date: applied.to,
+            inTime: r.punchIn && r.punchIn !== '—' && r.punchIn !== '-' ? r.punchIn : null,
+            outTime: r.punchOut && r.punchOut !== '—' && r.punchOut !== '-' ? r.punchOut : null,
+            totalHours: parseHoursToDecimal(r.workingHours),
+            status: normalizeReportStatus(r.status),
+            lateMinutes: Number(r.lateMinutes || 0),
+            earlyOutMinutes: Number(r.earlyOutMinutes || 0),
+            overtimeHours: Number(r.overtimeHours || 0),
+            regularization: 'None',
+          }))
+        );
+
+        const leavesRaw =
+          leavesRes.status === 'fulfilled'
+            ? leavesRes.value.data?.data?.leaves ||
+              leavesRes.value.data?.data?.items ||
+              (Array.isArray(leavesRes.value.data?.data) ? leavesRes.value.data.data : [])
+            : [];
+
+        setLeaveRows(
+          leavesRaw.map((l: any, idx: number) => {
+            const emp = l.employeeId && typeof l.employeeId === 'object' ? l.employeeId : {};
+            const name =
+              `${emp.firstName || ''} ${emp.lastName || ''}`.trim() ||
+              emp.name ||
+              l.employeeName ||
+              'Employee';
+            const rawType = String(l.leaveType || 'Casual').toLowerCase();
+            const type: LeaveRecord['type'] = rawType.includes('sick')
+              ? 'Sick'
+              : rawType.includes('privilege') || rawType.includes('earned')
+              ? 'Earned'
+              : rawType.includes('unpaid')
+              ? 'Unpaid'
+              : 'Casual';
+            const rawStatus = String(l.status || 'Pending').toLowerCase();
+            const status: LeaveRecord['status'] =
+              rawStatus === 'approved' ? 'Approved' : rawStatus === 'rejected' ? 'Rejected' : 'Pending';
+            const fromStr = l.fromDate ? new Date(l.fromDate).toISOString().slice(0, 10) : '';
+            const toStr = l.toDate ? new Date(l.toDate).toISOString().slice(0, 10) : fromStr;
+            const days =
+              l.days ||
+              (fromStr && toStr
+                ? Math.max(1, Math.round((new Date(toStr).getTime() - new Date(fromStr).getTime()) / 86400000) + 1)
+                : 1);
+            return {
+              id: String(l._id || l.id || idx),
+              empId: emp.employeeId || String(l._id || idx),
+              name,
+              department: emp.department || l.department || 'General',
+              type,
+              from: fromStr,
+              to: toStr,
+              days,
+              status,
+            };
+          })
+        );
+
+        const regsRaw =
+          regRes.status === 'fulfilled'
+            ? regRes.value.data?.data?.regularizations ||
+              regRes.value.data?.data?.items ||
+              (Array.isArray(regRes.value.data?.data) ? regRes.value.data.data : [])
+            : [];
+
+        setRegRows(
+          regsRaw.map((r: any, idx: number) => {
+            const emp = r.employeeId && typeof r.employeeId === 'object' ? r.employeeId : {};
+            const name =
+              `${emp.firstName || ''} ${emp.lastName || ''}`.trim() ||
+              emp.name ||
+              r.employeeName ||
+              'Employee';
+            const st = String(r.status || 'Pending').toLowerCase();
+            const status: RegularizationRecord['status'] =
+              st === 'approved' ? 'Approved' : st === 'rejected' ? 'Rejected' : 'Pending';
+            return {
+              id: String(r._id || r.id || idx),
+              empId: emp.employeeId || String(r._id || idx),
+              name,
+              department: emp.department || r.department || 'General',
+              date: r.date ? new Date(r.date).toISOString().slice(0, 10) : '',
+              reason: r.reason || r.issueType || '—',
+              status,
+            };
+          })
+        );
+      } catch (err) {
+        console.error('Failed to load attendance reports:', err);
+        if (mounted) {
+          setReportRows([]);
+          setLeaveRows([]);
+          setRegRows([]);
+        }
+      }
+    };
+    loadReports();
+    return () => {
+      mounted = false;
+    };
+  }, [applied.to]);
 
   useEffect(() => {
     if (!toast) return;
@@ -29,47 +181,46 @@ export default function AttendanceReportsPage() {
     return () => clearTimeout(id);
   }, [toast]);
 
-  // Apply role-based department restriction for manager
-  useEffect(() => {
-    if (role === 'manager') {
-      const next = { ...applied, department: MANAGER_DEPT };
-      setApplied(next);
-      setDraft(next);
-    }
-  }, [role]); // eslint-disable-line react-hooks/exhaustive-deps
+  const departments = useMemo(
+    () => Array.from(new Set(reportRows.map((r) => r.department).filter(Boolean))).sort(),
+    [reportRows]
+  );
+  const employeeNames = useMemo(
+    () => Array.from(new Set(reportRows.map((r) => r.name).filter(Boolean))).sort(),
+    [reportRows]
+  );
+  const shifts = useMemo(
+    () => Array.from(new Set(reportRows.map((r) => r.shift).filter(Boolean))).sort(),
+    [reportRows]
+  );
 
   const filtered = useMemo(() => {
-    return REPORT_ROWS.filter((r) => {
-      if (r.date < applied.from || r.date > applied.to) return false;
+    return reportRows.filter((r) => {
       if (applied.department !== 'All Departments' && r.department !== applied.department) return false;
       if (applied.employee !== 'All Employees' && r.name !== applied.employee) return false;
       if (applied.shift !== 'All Shifts' && r.shift !== applied.shift) return false;
       if (applied.status !== 'All' && r.status !== applied.status) return false;
-      if (role === 'manager' && r.department !== MANAGER_DEPT) return false;
       return true;
     });
-  }, [applied, role]);
+  }, [reportRows, applied]);
 
   const filteredLeaves = useMemo(() => {
-    return LEAVE_ROWS.filter((l) => {
+    return leaveRows.filter((l) => {
       if (applied.department !== 'All Departments' && l.department !== applied.department) return false;
-      if (role === 'manager' && l.department !== MANAGER_DEPT) return false;
       return true;
     });
-  }, [applied, role]);
+  }, [leaveRows, applied]);
 
   const filteredRegs = useMemo(() => {
-    return REGULARIZATION_ROWS.filter((r) => {
+    return regRows.filter((r) => {
       if (applied.department !== 'All Departments' && r.department !== applied.department) return false;
-      if (role === 'manager' && r.department !== MANAGER_DEPT) return false;
       return true;
     });
-  }, [applied, role]);
+  }, [regRows, applied]);
 
-  const canExport = role !== 'manager' || true; // manager allowed to export own dept
+  const canExport = true;
   const canBulkExport = role === 'admin' || role === 'hr';
 
-  // Export helpers
   const exportCSV = () => {
     const headers = ['Date', 'Emp ID', 'Name', 'Department', 'Shift', 'In', 'Out', 'Hours', 'Status', 'Late', 'EarlyOut', 'OT', 'Regularization'];
     const escape = (v: string) => `"${v.replace(/"/g, '""')}"`;
@@ -132,8 +283,7 @@ export default function AttendanceReportsPage() {
   };
 
   const handleBulkExport = ({ from, to, department }: { from: string; to: string; department: string }) => {
-    const rows = REPORT_ROWS.filter((r) => {
-      if (r.date < from || r.date > to) return false;
+    const rows = reportRows.filter((r) => {
       if (department !== 'All Departments' && r.department !== department) return false;
       return true;
     });
@@ -169,6 +319,9 @@ export default function AttendanceReportsPage() {
         onExportCSV={canExport ? exportCSV : () => setToast('Not permitted')}
         onExportXLS={canExport ? exportCSV : () => setToast('Not permitted')}
         onExportPDF={canExport ? () => exportPDF() : () => setToast('Not permitted')}
+        departments={departments}
+        employees={employeeNames}
+        shifts={shifts}
       />
 
       <ReportsKPIs rows={filtered} />
@@ -185,7 +338,7 @@ export default function AttendanceReportsPage() {
 
       <ReportsAlerts rows={filtered} leaves={filteredLeaves} />
 
-      <ExportCenter onBulkExport={handleBulkExport} canBulk={canBulkExport} />
+      <ExportCenter onBulkExport={handleBulkExport} canBulk={canBulkExport} departments={departments} />
 
       <DetailedLogModal row={selected} isOpen={logOpen} onClose={() => setLogOpen(false)} />
 

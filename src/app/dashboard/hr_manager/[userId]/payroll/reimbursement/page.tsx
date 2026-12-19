@@ -1,37 +1,26 @@
 'use client';
 
-import { useState, useMemo } from 'react';
-import { useParams, useRouter } from 'next/navigation';
-import Link from 'next/link';
+import { useState, useMemo, useEffect } from 'react';
 import {
   Wallet,
   Plus,
   Search,
-  Filter,
   Eye,
   CheckCircle2,
-  XCircle,
   Clock,
   Download,
   CreditCard,
-  Building2,
   X,
-  FileCheck,
-  Receipt,
   ArrowUpRight,
   TrendingUp,
-  FileText,
-  DollarSign,
-  AlertCircle,
   Paperclip,
   Check,
-  Send,
-  UserCheck,
 } from 'lucide-react';
-import { Card, CardContent } from '@/components/ui/card';
+import { Card } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
+import axiosInstance from '@/lib/axiosInstance';
 
 export interface ReimbursementClaim {
   id: string;
@@ -44,7 +33,7 @@ export interface ReimbursementClaim {
   category: 'Travel' | 'Medical' | 'Client Meeting' | 'Training' | 'Office Supplies' | 'Other';
   title: string;
   description: string;
-  amount: number; // in INR ₹
+  amount: number;
   dateSubmitted: string;
   status: 'Pending' | 'Approved' | 'Processed' | 'Rejected';
   receiptUrl?: string;
@@ -54,16 +43,28 @@ export interface ReimbursementClaim {
   rejectionReason?: string;
 }
 
-export default function HRReimbursementPage() {
-  const params = useParams();
-  const router = useRouter();
-  const userId = params.userId as string;
+interface EmployeeOption {
+  id: string;
+  name: string;
+  employeeId: string;
+  department: string;
+}
 
+const getInitials = (name: string) =>
+  name
+    .split(' ')
+    .filter(Boolean)
+    .slice(0, 2)
+    .map((p) => p[0]?.toUpperCase() || '')
+    .join('') || 'NA';
+
+export default function HRReimbursementPage() {
   const [searchTerm, setSearchTerm] = useState('');
   const [statusFilter, setStatusFilter] = useState<string>('All');
   const [categoryFilter, setCategoryFilter] = useState<string>('All');
   const [departmentFilter, setDepartmentFilter] = useState<string>('All');
   const [toast, setToast] = useState<{ message: string; type: 'success' | 'info' | 'error' } | null>(null);
+  const [loading, setLoading] = useState(true);
 
   // Modals
   const [submitClaimModal, setSubmitClaimModal] = useState(false);
@@ -72,192 +73,191 @@ export default function HRReimbursementPage() {
   const [rejectionInput, setRejectionInput] = useState('');
 
   // Submit Claim Form State
-  const [newEmpName, setNewEmpName] = useState('Kishan Kumar');
-  const [newEmpId, setNewEmpId] = useState('CG-EMP-001');
-  const [newDepartment, setNewDepartment] = useState('Engineering');
+  const [employees, setEmployees] = useState<EmployeeOption[]>([]);
+  const [departmentsList, setDepartmentsList] = useState<string[]>([]);
+  const [newEmployeeId, setNewEmployeeId] = useState('');
   const [newCategory, setNewCategory] = useState<ReimbursementClaim['category']>('Travel');
   const [newTitle, setNewTitle] = useState('');
   const [newAmount, setNewAmount] = useState('');
   const [newDescription, setNewDescription] = useState('');
 
-  // Sample Claims Dataset
-  const [claims, setClaims] = useState<ReimbursementClaim[]>([
-    {
-      id: 'claim-101',
-      claimId: 'EXP-2026-089',
-      employeeId: 'CG-EMP-001',
-      employeeName: 'Kishan Kumar',
-      employeeEmail: 'kishan@coral-group.in',
-      department: 'Executive Board',
-      avatar: 'KK',
-      category: 'Travel',
-      title: 'Flight & Hotel for Annual Tech Summit Delhi',
-      description: 'Flight tickets (Indigo) + 2 nights stay at Taj Palace Delhi for Keynote presentation.',
-      amount: 18500,
-      dateSubmitted: '2026-08-25',
-      status: 'Pending',
-      receiptName: 'air_ticket_hotel_receipt.pdf',
-    },
-    {
-      id: 'claim-102',
-      claimId: 'EXP-2026-085',
-      employeeId: 'CG-EMP-002',
-      employeeName: 'Sarah Johnson',
-      employeeEmail: 'sarah.j@coral-group.in',
-      department: 'Human Resources',
-      avatar: 'SJ',
-      category: 'Medical',
-      title: 'Annual Executive Health Checkup Reimbursement',
-      description: 'Comprehensive blood panel & executive health screening at Apollo Hospital.',
-      amount: 4500,
-      dateSubmitted: '2026-08-20',
-      status: 'Approved',
-      receiptName: 'apollo_medical_bill.pdf',
-      approvedBy: 'HR Lead',
-      approvalDate: '2026-08-22',
-    },
-    {
-      id: 'claim-103',
-      claimId: 'EXP-2026-082',
-      employeeId: 'CG-EMP-003',
-      employeeName: 'Amit Verma',
-      employeeEmail: 'amit.v@coral-group.in',
-      department: 'Finance',
-      avatar: 'AV',
-      category: 'Client Meeting',
-      title: 'Auditor Dinner & Transport Expenses',
-      description: 'Dinner with external tax auditors at Leela Palace + cab fare.',
-      amount: 8200,
-      dateSubmitted: '2026-08-18',
-      status: 'Processed',
-      receiptName: 'restaurant_cab_receipt.pdf',
-      approvedBy: 'Accounts Lead',
-      approvalDate: '2026-08-19',
-    },
-    {
-      id: 'claim-104',
-      claimId: 'EXP-2026-078',
-      employeeId: 'CG-EMP-004',
-      employeeName: 'Priya Sharma',
-      employeeEmail: 'priya.s@coral-group.in',
-      department: 'Engineering',
-      avatar: 'PS',
-      category: 'Training',
-      title: 'AWS Certified Solutions Architect Exam Fee',
-      description: 'Exam registration fee for AWS Solutions Architect Professional certification.',
-      amount: 24000,
-      dateSubmitted: '2026-08-15',
-      status: 'Approved',
-      receiptName: 'aws_exam_invoice.pdf',
-      approvedBy: 'Engineering Manager',
-      approvalDate: '2026-08-16',
-    },
-    {
-      id: 'claim-105',
-      claimId: 'EXP-2026-072',
-      employeeId: 'CG-EMP-005',
-      employeeName: 'Vikram Malhotra',
-      employeeEmail: 'vikram.m@coral-group.in',
-      department: 'IT Operations',
-      avatar: 'VM',
-      category: 'Office Supplies',
-      title: 'Mechanical Keyboard & Ergonomic Mouse',
-      description: 'Hardware peripheral purchase for workstation setup.',
-      amount: 12500,
-      dateSubmitted: '2026-08-10',
-      status: 'Rejected',
-      receiptName: 'amazon_hardware_bill.pdf',
-      rejectionReason: 'Exceeds maximum allowable peripheral expense threshold of ₹5,000.',
-    },
-  ]);
+  const [claims, setClaims] = useState<ReimbursementClaim[]>([]);
+
+  const fetchReimbursements = async () => {
+    try {
+      setLoading(true);
+      const [claimsRes, empRes, deptRes] = await Promise.allSettled([
+        axiosInstance.get('/reimbursements', { params: { pageSize: 100 } }),
+        axiosInstance.get('/employees'),
+        axiosInstance.get('/departments'),
+      ]);
+
+      if (claimsRes.status === 'fulfilled') {
+        const raw = Array.isArray(claimsRes.value.data?.data?.items)
+          ? claimsRes.value.data.data.items
+          : Array.isArray(claimsRes.value.data?.data)
+            ? claimsRes.value.data.data
+            : [];
+        const mapped: ReimbursementClaim[] = raw.map((c: any) => {
+          const emp = typeof c.employeeId === 'object' && c.employeeId ? c.employeeId : {};
+          const empName = `${emp.firstName || ''} ${emp.lastName || ''}`.trim() || emp.email || 'Unknown Employee';
+          const rawStatus = String(c.status || 'Pending');
+          const status: ReimbursementClaim['status'] =
+            rawStatus === 'Paid' || rawStatus === 'Forwarded to Payroll' || rawStatus === 'Processed'
+              ? 'Processed'
+              : rawStatus === 'Approved'
+                ? 'Approved'
+                : rawStatus === 'Rejected'
+                  ? 'Rejected'
+                  : 'Pending';
+          const firstDoc = Array.isArray(c.documents) && c.documents.length > 0 ? c.documents[0] : null;
+
+          return {
+            id: c._id || c.id || '',
+            claimId: c.claimNumber || c.claimId || String(c._id || '').slice(-8).toUpperCase(),
+            employeeId: emp.employeeId || String(c.employeeId || ''),
+            employeeName: empName,
+            employeeEmail: emp.email || '',
+            department: typeof emp.department === 'object' ? emp.department?.name || 'Unassigned' : emp.department || 'Unassigned',
+            avatar: getInitials(empName),
+            category: c.claimType || c.category || 'Other',
+            title: c.title || c.description || c.claimType || 'Expense Claim',
+            description: c.description || '',
+            amount: Number(c.amountClaimed ?? c.amount ?? 0),
+            dateSubmitted: c.submittedOn
+              ? String(c.submittedOn).split('T')[0]
+              : c.claimDate
+                ? String(c.claimDate).split('T')[0]
+                : '',
+            status,
+            receiptUrl: firstDoc?.fileUrl,
+            receiptName: firstDoc?.fileName,
+            approvedBy: c.approvedBy,
+            approvalDate: c.approvalDate ? String(c.approvalDate).split('T')[0] : undefined,
+            rejectionReason: c.rejectionReason,
+          };
+        });
+        setClaims(mapped);
+      } else {
+        setClaims([]);
+      }
+
+      if (empRes.status === 'fulfilled') {
+        const rawEmps = Array.isArray(empRes.value.data?.data)
+          ? empRes.value.data.data
+          : Array.isArray(empRes.value.data?.data?.employees)
+            ? empRes.value.data.data.employees
+            : [];
+        const mappedEmps: EmployeeOption[] = rawEmps.map((e: any) => ({
+          id: e._id || e.id || '',
+          name: `${e.firstName || ''} ${e.lastName || ''}`.trim() || e.email || 'Unknown',
+          employeeId: e.employeeId || '',
+          department: typeof e.department === 'object' ? e.department?.name || '' : e.department || '',
+        }));
+        setEmployees(mappedEmps);
+        if (mappedEmps.length > 0) {
+          setNewEmployeeId((prev) => prev || mappedEmps[0].id);
+        }
+      } else {
+        setEmployees([]);
+      }
+
+      if (deptRes.status === 'fulfilled') {
+        const rawDepts = Array.isArray(deptRes.value.data?.data) ? deptRes.value.data.data : [];
+        setDepartmentsList(rawDepts.map((d: any) => d.name).filter(Boolean));
+      } else {
+        setDepartmentsList([]);
+      }
+    } catch (error) {
+      console.error('Error loading reimbursements:', error);
+      setClaims([]);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    fetchReimbursements();
+  }, []);
 
   const showNotification = (message: string, type: 'success' | 'info' | 'error') => {
     setToast({ message, type });
     setTimeout(() => setToast(null), 3500);
   };
 
-  const handleApprove = (claim: ReimbursementClaim) => {
-    setClaims((prev) =>
-      prev.map((c) =>
-        c.id === claim.id
-          ? {
-              ...c,
-              status: 'Approved',
-              approvedBy: 'HR Manager',
-              approvalDate: new Date().toISOString().split('T')[0],
-            }
-          : c
-      )
-    );
-    if (selectedClaim?.id === claim.id) {
-      setSelectedClaim({
-        ...selectedClaim,
-        status: 'Approved',
-        approvedBy: 'HR Manager',
-        approvalDate: new Date().toISOString().split('T')[0],
-      });
+  const handleApprove = async (claim: ReimbursementClaim) => {
+    try {
+      await axiosInstance.post(`/reimbursements/${claim.id}/approve`);
+      showNotification(`Claim ${claim.claimId} approved for ${claim.employeeName}!`, 'success');
+      if (selectedClaim?.id === claim.id) {
+        setSelectedClaim({ ...selectedClaim, status: 'Approved' });
+      }
+      fetchReimbursements();
+    } catch (error) {
+      console.error('Error approving claim:', error);
+      showNotification('Failed to approve claim.', 'error');
     }
-    showNotification(`Claim ${claim.claimId} approved for ${claim.employeeName}!`, 'success');
   };
 
-  const handleConfirmReject = (e: React.FormEvent) => {
+  const handleConfirmReject = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!rejectModalClaim) return;
 
-    setClaims((prev) =>
-      prev.map((c) =>
-        c.id === rejectModalClaim.id
-          ? {
-              ...c,
-              status: 'Rejected',
-              rejectionReason: rejectionInput || 'Does not meet company policy guidelines.',
-            }
-          : c
-      )
-    );
-    setRejectModalClaim(null);
-    setRejectionInput('');
-    showNotification(`Claim ${rejectModalClaim.claimId} has been rejected.`, 'error');
+    try {
+      await axiosInstance.post(`/reimbursements/${rejectModalClaim.id}/reject`, {
+        reason: rejectionInput || 'Rejected by HR Manager',
+      });
+      showNotification(`Claim ${rejectModalClaim.claimId} has been rejected.`, 'error');
+      setRejectModalClaim(null);
+      setRejectionInput('');
+      fetchReimbursements();
+    } catch (error) {
+      console.error('Error rejecting claim:', error);
+      showNotification('Failed to reject claim.', 'error');
+    }
   };
 
-  const handleMarkProcessed = (claim: ReimbursementClaim) => {
-    setClaims((prev) =>
-      prev.map((c) => (c.id === claim.id ? { ...c, status: 'Processed' } : c))
-    );
-    showNotification(`Claim ${claim.claimId} included in current payroll run!`, 'info');
+  const handleMarkProcessed = async (claim: ReimbursementClaim) => {
+    try {
+      await axiosInstance.post(`/reimbursements/${claim.id}/forward-payroll`, {
+        payrollMonth: new Date().toISOString().slice(0, 7),
+      });
+      showNotification(`Claim ${claim.claimId} forwarded to payroll!`, 'info');
+      fetchReimbursements();
+    } catch (error) {
+      console.error('Error forwarding claim to payroll:', error);
+      showNotification('Failed to forward claim to payroll.', 'error');
+    }
   };
 
-  const handleSubmitNewClaim = (e: React.FormEvent) => {
+  const handleSubmitNewClaim = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!newTitle || !newAmount) return;
+    if (!newEmployeeId || !newTitle || !newAmount) return;
 
-    const newClaim: ReimbursementClaim = {
-      id: `claim-${Date.now()}`,
-      claimId: `EXP-2026-${Math.floor(100 + Math.random() * 900)}`,
-      employeeId: newEmpId,
-      employeeName: newEmpName,
-      employeeEmail: `${newEmpName.toLowerCase().replace(' ', '.')}@coral-group.in`,
-      department: newDepartment,
-      avatar: newEmpName
-        .split(' ')
-        .map((n) => n[0])
-        .join(''),
-      category: newCategory,
-      title: newTitle,
-      description: newDescription || newTitle,
-      amount: Number(newAmount),
-      dateSubmitted: new Date().toISOString().split('T')[0],
-      status: 'Pending',
-      receiptName: 'attached_expense_receipt.pdf',
-    };
-
-    setClaims([newClaim, ...claims]);
-    setSubmitClaimModal(false);
-    setNewTitle('');
-    setNewAmount('');
-    setNewDescription('');
-    showNotification(`New reimbursement claim ${newClaim.claimId} submitted!`, 'success');
+    try {
+      await axiosInstance.post('/reimbursements', {
+        employeeId: newEmployeeId,
+        claimType: newCategory,
+        claimDate: new Date().toISOString(),
+        amountClaimed: Number(newAmount),
+        description: newDescription ? `${newTitle} - ${newDescription}` : newTitle,
+      });
+      setSubmitClaimModal(false);
+      setNewTitle('');
+      setNewAmount('');
+      setNewDescription('');
+      showNotification('New reimbursement claim submitted!', 'success');
+      fetchReimbursements();
+    } catch (error) {
+      console.error('Error creating claim:', error);
+      showNotification('Failed to submit reimbursement claim.', 'error');
+    }
   };
+
+  const departments = useMemo(() => {
+    const fromClaims = claims.map((c) => c.department).filter(Boolean);
+    return Array.from(new Set([...departmentsList, ...fromClaims]));
+  }, [departmentsList, claims]);
 
   const filteredClaims = useMemo(() => {
     return claims.filter((c) => {
@@ -285,6 +285,9 @@ export default function HRReimbursementPage() {
     .reduce((acc, curr) => acc + curr.amount, 0);
 
   const pendingCount = claims.filter((c) => c.status === 'Pending').length;
+  const processedCount = claims.filter((c) => c.status === 'Processed').length;
+  const processedPct = claims.length > 0 ? Math.round((processedCount / claims.length) * 100) : 0;
+  const totalClaimAmount = claims.reduce((acc, curr) => acc + curr.amount, 0);
 
   return (
     <div className="space-y-6 font-sans">
@@ -322,11 +325,11 @@ export default function HRReimbursementPage() {
 
         <div className="flex flex-wrap items-center gap-3">
           <Button
-            onClick={() => showNotification('Exporting claims report to Excel...', 'info')}
+            onClick={fetchReimbursements}
             variant="outline"
             className="rounded-xl text-xs font-semibold"
           >
-            <Download className="h-4 w-4 mr-1.5" /> Export Claims
+            <Download className="h-4 w-4 mr-1.5" /> Refresh Claims
           </Button>
 
           <Button
@@ -358,7 +361,7 @@ export default function HRReimbursementPage() {
 
         <Card className="p-5 rounded-2xl border border-zinc-200/80 dark:border-zinc-800 shadow-xs">
           <div className="flex items-center justify-between">
-            <span className="text-xs font-semibold uppercase tracking-wider text-zinc-400">Approved This Month</span>
+            <span className="text-xs font-semibold uppercase tracking-wider text-zinc-400">Approved & Paid</span>
             <div className="p-2 bg-emerald-500/10 text-emerald-600 rounded-xl">
               <CheckCircle2 className="h-5 w-5" />
             </div>
@@ -375,30 +378,32 @@ export default function HRReimbursementPage() {
 
         <Card className="p-5 rounded-2xl border border-zinc-200/80 dark:border-zinc-800 shadow-xs">
           <div className="flex items-center justify-between">
-            <span className="text-xs font-semibold uppercase tracking-wider text-zinc-400">Avg Turnaround Time</span>
+            <span className="text-xs font-semibold uppercase tracking-wider text-zinc-400">Total Claimed</span>
             <div className="p-2 bg-blue-500/10 text-blue-500 rounded-xl">
               <TrendingUp className="h-5 w-5" />
             </div>
           </div>
           <div className="mt-2 flex items-baseline gap-2">
-            <span className="text-3xl font-extrabold text-zinc-900 dark:text-zinc-50">1.8 Days</span>
+            <span className="text-2xl font-extrabold text-zinc-900 dark:text-zinc-50">
+              ₹{totalClaimAmount.toLocaleString('en-IN')}
+            </span>
           </div>
-          <p className="mt-1 text-[11px] font-semibold text-blue-500">Fast approval SLA target met</p>
+          <p className="mt-1 text-[11px] font-semibold text-blue-500">{claims.length} total claims</p>
         </Card>
 
         <Card className="p-5 rounded-2xl border border-zinc-200/80 dark:border-zinc-800 shadow-xs">
           <div className="flex items-center justify-between">
-            <span className="text-xs font-semibold uppercase tracking-wider text-zinc-400">Quarterly Budget Used</span>
+            <span className="text-xs font-semibold uppercase tracking-wider text-zinc-400">Payroll Disbursed</span>
             <div className="p-2 bg-purple-500/10 text-purple-600 rounded-xl">
               <Wallet className="h-5 w-5" />
             </div>
           </div>
           <div className="mt-2 flex items-baseline gap-2">
-            <span className="text-3xl font-extrabold text-zinc-900 dark:text-zinc-50">68%</span>
-            <span className="text-xs text-zinc-400">₹3.4L / ₹5.0L</span>
+            <span className="text-3xl font-extrabold text-zinc-900 dark:text-zinc-50">{processedPct}%</span>
+            <span className="text-xs text-zinc-400">{processedCount} / {claims.length}</span>
           </div>
           <div className="w-full bg-zinc-100 dark:bg-zinc-800 h-1.5 rounded-full mt-2 overflow-hidden">
-            <div className="bg-[#94cb3d] h-full w-[68%]" />
+            <div className="bg-[#94cb3d] h-full" style={{ width: `${processedPct}%` }} />
           </div>
         </Card>
       </div>
@@ -417,7 +422,6 @@ export default function HRReimbursementPage() {
         </div>
 
         <div className="flex flex-wrap items-center gap-2.5 w-full md:w-auto">
-          {/* Status Filter */}
           <select
             value={statusFilter}
             onChange={(e) => setStatusFilter(e.target.value)}
@@ -430,7 +434,6 @@ export default function HRReimbursementPage() {
             <option value="Rejected">Rejected</option>
           </select>
 
-          {/* Category Filter */}
           <select
             value={categoryFilter}
             onChange={(e) => setCategoryFilter(e.target.value)}
@@ -442,20 +445,18 @@ export default function HRReimbursementPage() {
             <option value="Client Meeting">Client Entertainment</option>
             <option value="Training">Training & Certs</option>
             <option value="Office Supplies">Office Supplies</option>
+            <option value="Other">Other</option>
           </select>
 
-          {/* Department Filter */}
           <select
             value={departmentFilter}
             onChange={(e) => setDepartmentFilter(e.target.value)}
             className="px-3 py-2 text-xs font-semibold rounded-xl bg-zinc-50 dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700 text-zinc-700 dark:text-zinc-200 focus:outline-none focus:ring-2 focus:ring-[#94cb3d]"
           >
             <option value="All">All Departments</option>
-            <option value="Executive Board">Executive Board</option>
-            <option value="Human Resources">Human Resources</option>
-            <option value="Engineering">Engineering</option>
-            <option value="Finance">Finance</option>
-            <option value="IT Operations">IT Operations</option>
+            {departments.map((d) => (
+              <option key={d} value={d}>{d}</option>
+            ))}
           </select>
         </div>
       </div>
@@ -481,91 +482,105 @@ export default function HRReimbursementPage() {
               </tr>
             </thead>
             <tbody className="divide-y divide-zinc-200 dark:divide-zinc-800">
-              {filteredClaims.map((claim) => (
-                <tr key={claim.id} className="hover:bg-zinc-50/60 dark:hover:bg-zinc-800/40 transition-colors">
-                  <td className="px-4 py-3.5 text-xs font-bold font-mono text-zinc-800 dark:text-zinc-200">
-                    {claim.claimId}
-                  </td>
-
-                  <td className="px-4 py-3.5">
-                    <div className="flex items-center gap-3">
-                      <div className="w-8 h-8 rounded-xl bg-gradient-to-br from-[#94cb3d] to-[#7ab52f] text-white font-bold text-xs flex items-center justify-center shadow-xs">
-                        {claim.avatar}
-                      </div>
-                      <div>
-                        <p className="text-xs font-bold text-zinc-900 dark:text-zinc-50">{claim.employeeName}</p>
-                        <p className="text-[10px] text-zinc-400">{claim.department}</p>
-                      </div>
-                    </div>
-                  </td>
-
-                  <td className="px-4 py-3.5 max-w-xs">
-                    <Badge variant="secondary" className="text-[9px] mb-1">
-                      {claim.category}
-                    </Badge>
-                    <p className="text-xs font-bold text-zinc-900 dark:text-zinc-100 truncate">{claim.title}</p>
-                  </td>
-
-                  <td className="px-4 py-3.5 text-xs font-extrabold text-zinc-900 dark:text-zinc-50">
-                    ₹{claim.amount.toLocaleString('en-IN')}
-                  </td>
-
-                  <td className="px-4 py-3.5 text-xs font-mono text-zinc-500">
-                    {claim.dateSubmitted}
-                  </td>
-
-                  <td className="px-4 py-3.5">
-                    <span
-                      className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-[10px] font-bold ${
-                        claim.status === 'Approved'
-                          ? 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20'
-                          : claim.status === 'Processed'
-                          ? 'bg-blue-500/15 text-blue-600 dark:text-blue-400 border border-blue-500/20'
-                          : claim.status === 'Pending'
-                          ? 'bg-amber-500/15 text-amber-600 dark:text-amber-400 border border-amber-500/20'
-                          : 'bg-red-500/15 text-red-600 dark:text-red-400 border border-red-500/20'
-                      }`}
-                    >
-                      {claim.status}
-                    </span>
-                  </td>
-
-                  <td className="px-4 py-3.5 text-right whitespace-nowrap space-x-1.5">
-                    <button
-                      onClick={() => setSelectedClaim(claim)}
-                      className="px-2.5 py-1.5 bg-zinc-100 dark:bg-zinc-800 text-zinc-700 dark:text-zinc-200 hover:bg-zinc-200 rounded-lg text-xs font-semibold transition-all inline-flex items-center gap-1 cursor-pointer"
-                    >
-                      <Eye className="h-3.5 w-3.5" /> Details
-                    </button>
-
-                    {claim.status === 'Pending' && (
-                      <>
-                        <button
-                          onClick={() => handleApprove(claim)}
-                          className="px-2.5 py-1.5 bg-[#94cb3d] text-white hover:bg-[#82b632] rounded-lg text-xs font-semibold transition-all inline-flex items-center gap-1 cursor-pointer"
-                        >
-                          <Check className="h-3.5 w-3.5" /> Approve
-                        </button>
-                        <button
-                          onClick={() => setRejectModalClaim(claim)}
-                          className="px-2.5 py-1.5 bg-red-500/10 text-red-600 hover:bg-red-500 hover:text-white rounded-lg text-xs font-semibold transition-all inline-flex items-center gap-1 cursor-pointer"
-                        >
-                          <X className="h-3.5 w-3.5" /> Reject
-                        </button>
-                      </>
-                    )}
-
-                    {claim.status === 'Approved' && (
-                      <button
-                        onClick={() => handleMarkProcessed(claim)}
-                        className="px-2.5 py-1.5 bg-blue-600 text-white hover:bg-blue-700 rounded-lg text-xs font-semibold transition-all inline-flex items-center gap-1 cursor-pointer"
-                      >
-                        <CreditCard className="h-3.5 w-3.5" /> Pay in Payroll
-                      </button>
-                    )}
+              {loading ? (
+                <tr>
+                  <td colSpan={7} className="px-4 py-10 text-center text-xs text-zinc-500">
+                    Loading reimbursement claims...
                   </td>
                 </tr>
-              ))}
+              ) : filteredClaims.length === 0 ? (
+                <tr>
+                  <td colSpan={7} className="px-4 py-10 text-center text-xs text-zinc-500">
+                    No reimbursement claims found.
+                  </td>
+                </tr>
+              ) : (
+                filteredClaims.map((claim) => (
+                  <tr key={claim.id} className="hover:bg-zinc-50/60 dark:hover:bg-zinc-800/40 transition-colors">
+                    <td className="px-4 py-3.5 text-xs font-bold font-mono text-zinc-800 dark:text-zinc-200">
+                      {claim.claimId}
+                    </td>
+
+                    <td className="px-4 py-3.5">
+                      <div className="flex items-center gap-3">
+                        <div className="w-8 h-8 rounded-xl bg-gradient-to-br from-[#94cb3d] to-[#7ab52f] text-white font-bold text-xs flex items-center justify-center shadow-xs">
+                          {claim.avatar}
+                        </div>
+                        <div>
+                          <p className="text-xs font-bold text-zinc-900 dark:text-zinc-50">{claim.employeeName}</p>
+                          <p className="text-[10px] text-zinc-400">{claim.department}</p>
+                        </div>
+                      </div>
+                    </td>
+
+                    <td className="px-4 py-3.5 max-w-xs">
+                      <Badge variant="secondary" className="text-[9px] mb-1">
+                        {claim.category}
+                      </Badge>
+                      <p className="text-xs font-bold text-zinc-900 dark:text-zinc-100 truncate">{claim.title}</p>
+                    </td>
+
+                    <td className="px-4 py-3.5 text-xs font-extrabold text-zinc-900 dark:text-zinc-50">
+                      ₹{claim.amount.toLocaleString('en-IN')}
+                    </td>
+
+                    <td className="px-4 py-3.5 text-xs font-mono text-zinc-500">
+                      {claim.dateSubmitted || '-'}
+                    </td>
+
+                    <td className="px-4 py-3.5">
+                      <span
+                        className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-[10px] font-bold ${
+                          claim.status === 'Approved'
+                            ? 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20'
+                            : claim.status === 'Processed'
+                            ? 'bg-blue-500/15 text-blue-600 dark:text-blue-400 border border-blue-500/20'
+                            : claim.status === 'Pending'
+                            ? 'bg-amber-500/15 text-amber-600 dark:text-amber-400 border border-amber-500/20'
+                            : 'bg-red-500/15 text-red-600 dark:text-red-400 border border-red-500/20'
+                        }`}
+                      >
+                        {claim.status}
+                      </span>
+                    </td>
+
+                    <td className="px-4 py-3.5 text-right whitespace-nowrap space-x-1.5">
+                      <button
+                        onClick={() => setSelectedClaim(claim)}
+                        className="px-2.5 py-1.5 bg-zinc-100 dark:bg-zinc-800 text-zinc-700 dark:text-zinc-200 hover:bg-zinc-200 rounded-lg text-xs font-semibold transition-all inline-flex items-center gap-1 cursor-pointer"
+                      >
+                        <Eye className="h-3.5 w-3.5" /> Details
+                      </button>
+
+                      {claim.status === 'Pending' && (
+                        <>
+                          <button
+                            onClick={() => handleApprove(claim)}
+                            className="px-2.5 py-1.5 bg-[#94cb3d] text-white hover:bg-[#82b632] rounded-lg text-xs font-semibold transition-all inline-flex items-center gap-1 cursor-pointer"
+                          >
+                            <Check className="h-3.5 w-3.5" /> Approve
+                          </button>
+                          <button
+                            onClick={() => setRejectModalClaim(claim)}
+                            className="px-2.5 py-1.5 bg-red-500/10 text-red-600 hover:bg-red-500 hover:text-white rounded-lg text-xs font-semibold transition-all inline-flex items-center gap-1 cursor-pointer"
+                          >
+                            <X className="h-3.5 w-3.5" /> Reject
+                          </button>
+                        </>
+                      )}
+
+                      {claim.status === 'Approved' && (
+                        <button
+                          onClick={() => handleMarkProcessed(claim)}
+                          className="px-2.5 py-1.5 bg-blue-600 text-white hover:bg-blue-700 rounded-lg text-xs font-semibold transition-all inline-flex items-center gap-1 cursor-pointer"
+                        >
+                          <CreditCard className="h-3.5 w-3.5" /> Pay in Payroll
+                        </button>
+                      )}
+                    </td>
+                  </tr>
+                ))
+              )}
             </tbody>
           </table>
         </div>
@@ -578,7 +593,7 @@ export default function HRReimbursementPage() {
             <div className="flex items-center justify-between border-b border-zinc-100 dark:border-zinc-800 pb-3">
               <div>
                 <h3 className="text-base font-bold text-zinc-900 dark:text-zinc-50">{selectedClaim.claimId}</h3>
-                <p className="text-xs text-zinc-500">Submitted on {selectedClaim.dateSubmitted}</p>
+                <p className="text-xs text-zinc-500">Submitted on {selectedClaim.dateSubmitted || '-'}</p>
               </div>
               <button onClick={() => setSelectedClaim(null)} className="text-zinc-400 hover:text-zinc-600">
                 <X className="h-5 w-5" />
@@ -589,7 +604,7 @@ export default function HRReimbursementPage() {
               <div className="flex items-center justify-between">
                 <span className="text-xs font-semibold text-zinc-500">Claimant Employee:</span>
                 <span className="text-xs font-bold text-zinc-900 dark:text-zinc-100">
-                  {selectedClaim.employeeName} ({selectedClaim.employeeId})
+                  {selectedClaim.employeeName} {selectedClaim.employeeId ? `(${selectedClaim.employeeId})` : ''}
                 </span>
               </div>
               <div className="flex items-center justify-between">
@@ -609,7 +624,7 @@ export default function HRReimbursementPage() {
             <div className="space-y-1 text-xs">
               <span className="font-bold text-zinc-700 dark:text-zinc-300">Claim Description:</span>
               <p className="text-zinc-600 dark:text-zinc-400 p-3 bg-zinc-50 dark:bg-zinc-800/30 rounded-xl">
-                {selectedClaim.description}
+                {selectedClaim.description || '-'}
               </p>
             </div>
 
@@ -619,12 +634,16 @@ export default function HRReimbursementPage() {
                   <Paperclip className="h-4 w-4 text-[#94cb3d]" />
                   <span className="font-semibold text-zinc-800 dark:text-zinc-200">{selectedClaim.receiptName}</span>
                 </div>
-                <button
-                  onClick={() => showNotification(`Downloading ${selectedClaim.receiptName}...`, 'info')}
-                  className="text-[#94cb3d] hover:underline font-bold"
-                >
-                  Download Receipt
-                </button>
+                {selectedClaim.receiptUrl && (
+                  <a
+                    href={selectedClaim.receiptUrl}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="text-[#94cb3d] hover:underline font-bold"
+                  >
+                    View Receipt
+                  </a>
+                )}
               </div>
             )}
 
@@ -672,7 +691,7 @@ export default function HRReimbursementPage() {
                 <textarea
                   required
                   rows={3}
-                  placeholder="Provide reason (e.g. Receipt unreadable, policy limit exceeded...)"
+                  placeholder="Provide reason for rejection"
                   value={rejectionInput}
                   onChange={(e) => setRejectionInput(e.target.value)}
                   className="w-full p-3 rounded-xl border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-800"
@@ -705,19 +724,30 @@ export default function HRReimbursementPage() {
 
             <form onSubmit={handleSubmitNewClaim} className="space-y-4 text-xs">
               <div>
-                <label className="block font-semibold mb-1">Employee Name</label>
-                <Input
+                <label className="block font-semibold mb-1">Employee *</label>
+                <select
                   required
-                  value={newEmpName}
-                  onChange={(e) => setNewEmpName(e.target.value)}
-                />
+                  value={newEmployeeId}
+                  onChange={(e) => setNewEmployeeId(e.target.value)}
+                  className="w-full px-3 py-2 rounded-xl border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-800"
+                >
+                  {employees.length === 0 ? (
+                    <option value="">No employees available</option>
+                  ) : (
+                    employees.map((e) => (
+                      <option key={e.id} value={e.id}>
+                        {e.name} {e.employeeId ? `(${e.employeeId})` : ''}
+                      </option>
+                    ))
+                  )}
+                </select>
               </div>
 
               <div>
                 <label className="block font-semibold mb-1">Expense Category</label>
                 <select
                   value={newCategory}
-                  onChange={(e) => setNewCategory(e.target.value as any)}
+                  onChange={(e) => setNewCategory(e.target.value as ReimbursementClaim['category'])}
                   className="w-full px-3 py-2 rounded-xl border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-800"
                 >
                   <option value="Travel">Travel & Lodging</option>
@@ -733,7 +763,7 @@ export default function HRReimbursementPage() {
                 <label className="block font-semibold mb-1">Claim Title *</label>
                 <Input
                   required
-                  placeholder="e.g. Travel tickets to Mumbai client office"
+                  placeholder="Enter claim title"
                   value={newTitle}
                   onChange={(e) => setNewTitle(e.target.value)}
                 />
@@ -744,7 +774,8 @@ export default function HRReimbursementPage() {
                 <Input
                   required
                   type="number"
-                  placeholder="e.g. 5000"
+                  min={0}
+                  placeholder="Enter amount"
                   value={newAmount}
                   onChange={(e) => setNewAmount(e.target.value)}
                 />
@@ -765,7 +796,7 @@ export default function HRReimbursementPage() {
                 <Button type="button" variant="outline" size="sm" onClick={() => setSubmitClaimModal(false)}>
                   Cancel
                 </Button>
-                <Button type="submit" size="sm" className="bg-[#94cb3d] text-white">
+                <Button type="submit" size="sm" className="bg-[#94cb3d] text-white" disabled={!newEmployeeId}>
                   Submit Claim
                 </Button>
               </div>

@@ -2,7 +2,8 @@
 
 import { useState } from 'react';
 import { useRouter, useParams } from 'next/navigation';
-import { ArrowLeft, Save, X, Building2, Mail, Phone, Globe, MapPin } from 'lucide-react';
+import { ArrowLeft, Save, X, Building2, Mail, Globe, MapPin } from 'lucide-react';
+import axiosInstance from '@/lib/axiosInstance';
 
 export default function CreateCompany() {
   const router = useRouter();
@@ -34,32 +35,30 @@ export default function CreateCompany() {
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    
+    setLoading(true);
+
     try {
-      const BACKEND_URL = process.env.NEXT_PUBLIC_API_URL || '';
-      const response = await fetch(`${BACKEND_URL}/companies`, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'Authorization': `Bearer ${localStorage.getItem('token')}`,
-        },
-        body: JSON.stringify({
-          ...formData,
-          maxEmployees: formData.maxEmployees ? parseInt(formData.maxEmployees) : undefined,
-          maxBranches: formData.maxBranches ? parseInt(formData.maxBranches) : undefined,
-        }),
+      const subscriptionEndDate =
+        formData.subscriptionEndDate ||
+        new Date(Date.now() + 365 * 24 * 60 * 60 * 1000).toISOString();
+
+      const response = await axiosInstance.post('/companies', {
+        ...formData,
+        subscriptionEndDate,
+        maxEmployees: formData.maxEmployees ? parseInt(formData.maxEmployees) : undefined,
+        maxBranches: formData.maxBranches ? parseInt(formData.maxBranches) : undefined,
       });
 
-      const data = await response.json();
-      
-      if (data.success) {
+      const data = response.data;
+
+      if (data?.success) {
         router.push(`/dashboard/superadmin/${params.userId}/companies`);
       } else {
-        alert(data.error?.message || 'Failed to create company');
+        alert(data?.error?.message || 'Failed to create company');
       }
-    } catch (error) {
+    } catch (error: any) {
       console.error('Error creating company:', error);
-      alert('An error occurred while creating the company');
+      alert(error?.response?.data?.error?.message || 'An error occurred while creating the company');
     } finally {
       setLoading(false);
     }

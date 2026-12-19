@@ -6,8 +6,6 @@ import {
   ClipboardList,
   FileText,
   CheckCircle2,
-  Clock,
-  AlertCircle,
   Download,
   Eye,
   FileCheck,
@@ -31,14 +29,7 @@ export default function ComplianceManagementPage() {
   const [selectedType, setSelectedType] = useState('All');
   const [selectedStatus, setSelectedStatus] = useState('All');
   const [toast, setToast] = useState<{ message: string; type: 'success' | 'info' } | null>(null);
-
-  const [records, setRecords] = useState<ComplianceRecord[]>([
-    { id: '1', type: 'PF', month: 'May', year: '2026', amount: 2450000, status: 'filed', dueDate: '2026-06-15', filedDate: '2026-06-10' },
-    { id: '2', type: 'ESI', month: 'May', year: '2026', amount: 735000, status: 'filed', dueDate: '2026-06-21', filedDate: '2026-06-18' },
-    { id: '3', type: 'PT', month: 'May', year: '2026', amount: 15000, status: 'pending', dueDate: '2026-06-30' },
-    { id: '4', type: 'PF', month: 'April', year: '2026', amount: 2450000, status: 'filed', dueDate: '2026-05-15', filedDate: '2026-05-12' },
-    { id: '5', type: 'ESI', month: 'April', year: '2026', amount: 735000, status: 'filed', dueDate: '2026-05-21', filedDate: '2026-05-19' },
-  ]);
+  const [records, setRecords] = useState<ComplianceRecord[]>([]);
   const [showViewModal, setShowViewModal] = useState(false);
   const [selectedRecord, setSelectedRecord] = useState<ComplianceRecord | null>(null);
 
@@ -57,18 +48,16 @@ export default function ComplianceManagementPage() {
 
   const handleFileCompliance = (id: string) => {
     const today = new Date().toISOString().split('T')[0];
-    setRecords(records.map(record =>
-      record.id === id ? { ...record, status: 'filed' as const, filedDate: today } : record
-    ));
-    showToast('Compliance return filed successfully!', 'success');
-  };
-
-  const handleDownloadReport = (type: string) => {
-    showToast(`Downloading official ${type} compliance return statement...`, 'info');
+    setRecords((prev) =>
+      prev.map((record) =>
+        record.id === id ? { ...record, status: 'filed' as const, filedDate: today } : record
+      )
+    );
+    showToast('Compliance return updated.', 'success');
   };
 
   const handleView = (id: string) => {
-    const record = records.find(r => r.id === id);
+    const record = records.find((r) => r.id === id);
     if (record) {
       setSelectedRecord(record);
       setShowViewModal(true);
@@ -156,75 +145,75 @@ export default function ComplianceManagementPage() {
                 </tr>
               </thead>
               <tbody className="divide-y divide-zinc-200 dark:divide-zinc-800">
-                {filteredRecords.map((record) => (
-                  <tr key={record.id} className="hover:bg-zinc-50/60 dark:hover:bg-zinc-950/40 transition-colors">
-                    <td className="px-4 py-3.5 text-xs font-bold text-zinc-900 dark:text-zinc-50">
-                      {record.type} Return
-                    </td>
-                    <td className="px-4 py-3.5 text-xs text-zinc-700 dark:text-zinc-300">
-                      {record.month} {record.year}
-                    </td>
-                    <td className="px-4 py-3.5 text-xs font-bold text-[#94cb3d] font-mono">
-                      {formatCurrency(record.amount)}
-                    </td>
-                    <td className="px-4 py-3.5 text-xs text-zinc-700 dark:text-zinc-300 font-mono">
-                      {record.dueDate}
-                    </td>
-                    <td className="px-4 py-3.5 text-xs text-zinc-500 font-mono">
-                      {record.filedDate || '-'}
-                    </td>
-                    <td className="px-4 py-3.5">
-                      <Badge
-                        variant={
-                          record.status === 'filed'
-                            ? 'success'
-                            : record.status === 'overdue'
-                            ? 'destructive'
-                            : 'brand'
-                        }
-                        className="text-[10px] uppercase font-bold"
-                      >
-                        {record.status}
-                      </Badge>
-                    </td>
-                    <td className="px-4 py-3.5 text-right whitespace-nowrap">
-                      <div className="flex items-center justify-end gap-1.5">
-                        {record.status !== 'filed' && (
-                          <Button
-                            onClick={() => handleFileCompliance(record.id)}
-                            size="sm"
-                            className="bg-[#94cb3d] text-white hover:bg-[#82b632] text-xs font-medium h-7 px-2.5"
-                          >
-                            <FileCheck className="h-3.5 w-3.5 mr-1" /> File Return
-                          </Button>
-                        )}
-                        <Button
-                          onClick={() => handleDownloadReport(record.type)}
-                          variant="outline"
-                          size="sm"
-                          className="text-xs font-medium h-7 px-2 border-zinc-200 dark:border-zinc-700"
-                        >
-                          <Download className="h-3.5 w-3.5 text-blue-500" />
-                        </Button>
-                        <Button
-                          onClick={() => handleView(record.id)}
-                          variant="outline"
-                          size="sm"
-                          className="text-xs font-medium h-7 px-2 border-zinc-200 dark:border-zinc-700"
-                        >
-                          <Eye className="h-3.5 w-3.5 text-purple-500" />
-                        </Button>
-                      </div>
+                {filteredRecords.length === 0 ? (
+                  <tr>
+                    <td colSpan={7} className="px-4 py-10 text-center text-xs text-zinc-500">
+                      No records found.
                     </td>
                   </tr>
-                ))}
+                ) : (
+                  filteredRecords.map((record) => (
+                    <tr key={record.id} className="hover:bg-zinc-50/60 dark:hover:bg-zinc-950/40 transition-colors">
+                      <td className="px-4 py-3.5 text-xs font-bold text-zinc-900 dark:text-zinc-50">
+                        {record.type} Return
+                      </td>
+                      <td className="px-4 py-3.5 text-xs text-zinc-700 dark:text-zinc-300">
+                        {record.month} {record.year}
+                      </td>
+                      <td className="px-4 py-3.5 text-xs font-bold text-[#94cb3d] font-mono">
+                        {formatCurrency(record.amount)}
+                      </td>
+                      <td className="px-4 py-3.5 text-xs text-zinc-700 dark:text-zinc-300 font-mono">
+                        {record.dueDate}
+                      </td>
+                      <td className="px-4 py-3.5 text-xs text-zinc-500 font-mono">
+                        {record.filedDate || '-'}
+                      </td>
+                      <td className="px-4 py-3.5">
+                        <Badge
+                          variant={
+                            record.status === 'filed'
+                              ? 'success'
+                              : record.status === 'overdue'
+                              ? 'destructive'
+                              : 'brand'
+                          }
+                          className="text-[10px] uppercase font-bold"
+                        >
+                          {record.status}
+                        </Badge>
+                      </td>
+                      <td className="px-4 py-3.5 text-right whitespace-nowrap">
+                        <div className="flex items-center justify-end gap-1.5">
+                          {record.status !== 'filed' && (
+                            <Button
+                              onClick={() => handleFileCompliance(record.id)}
+                              size="sm"
+                              className="bg-[#94cb3d] text-white hover:bg-[#82b632] text-xs font-medium h-7 px-2.5"
+                            >
+                              <FileCheck className="h-3.5 w-3.5 mr-1" /> File Return
+                            </Button>
+                          )}
+                          <Button
+                            onClick={() => handleView(record.id)}
+                            variant="outline"
+                            size="sm"
+                            className="text-xs font-medium h-7 px-2 border-zinc-200 dark:border-zinc-700"
+                          >
+                            <Eye className="h-3.5 w-3.5 text-purple-500" />
+                          </Button>
+                        </div>
+                      </td>
+                    </tr>
+                  ))
+                )}
               </tbody>
             </table>
           </div>
         </CardContent>
       </Card>
 
-      {/* Statutory Register Quick Access using Pure Lucide Icons */}
+      {/* Statutory Register Quick Access */}
       <Card className="rounded-xl">
         <CardContent className="p-6">
           <h3 className="text-xs font-bold text-zinc-900 dark:text-zinc-50 uppercase tracking-wider mb-4">
@@ -263,6 +252,35 @@ export default function ComplianceManagementPage() {
           </div>
         </CardContent>
       </Card>
+
+      {showViewModal && selectedRecord && (
+        <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4">
+          <div className="bg-white dark:bg-zinc-900 rounded-lg border border-zinc-200 dark:border-zinc-800 p-6 max-w-md w-full">
+            <h3 className="text-lg font-semibold text-zinc-900 dark:text-zinc-50 mb-4">
+              {selectedRecord.type} Return Details
+            </h3>
+            <div className="space-y-2 text-sm">
+              <p className="text-zinc-600 dark:text-zinc-400">
+                Period: <span className="font-medium text-zinc-900 dark:text-zinc-50">{selectedRecord.month} {selectedRecord.year}</span>
+              </p>
+              <p className="text-zinc-600 dark:text-zinc-400">
+                Amount: <span className="font-medium text-zinc-900 dark:text-zinc-50">{formatCurrency(selectedRecord.amount)}</span>
+              </p>
+              <p className="text-zinc-600 dark:text-zinc-400">
+                Due Date: <span className="font-medium text-zinc-900 dark:text-zinc-50">{selectedRecord.dueDate}</span>
+              </p>
+              <p className="text-zinc-600 dark:text-zinc-400">
+                Status: <span className="font-medium text-zinc-900 dark:text-zinc-50 capitalize">{selectedRecord.status}</span>
+              </p>
+            </div>
+            <div className="mt-6 flex justify-end">
+              <Button variant="outline" onClick={() => setShowViewModal(false)}>
+                Close
+              </Button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

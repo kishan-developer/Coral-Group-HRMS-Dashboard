@@ -1,6 +1,7 @@
 'use client';
 
-import { useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import axiosInstance from '@/lib/axiosInstance';
 import ShiftsHeader from './components/ShiftsHeader';
 import ShiftsFilters, { DEFAULT_SHIFTS_FILTERS, ShiftsFilterState } from './components/ShiftsFilters';
 import ShiftsSummaryWidgets from './components/ShiftsSummaryWidgets';
@@ -15,10 +16,8 @@ import {
   Shift,
   ShiftAssignment,
   AuditLog,
-  SHIFTS_SEED,
-  ASSIGNMENTS_SEED,
-  AUDIT_LOGS_SEED,
-  SAMPLE_EMPLOYEES,
+  ShiftEmployeeOption,
+  calcWorkingHours,
 } from './components/shiftsData';
 
 const parseHM = (hm: string) => {
@@ -27,9 +26,10 @@ const parseHM = (hm: string) => {
 };
 
 export default function ShiftsManagementPage() {
-  const [shifts, setShifts] = useState<Shift[]>(SHIFTS_SEED);
-  const [assignments, setAssignments] = useState<ShiftAssignment[]>(ASSIGNMENTS_SEED);
-  const [logs, setLogs] = useState<AuditLog[]>(AUDIT_LOGS_SEED);
+  const [shifts, setShifts] = useState<Shift[]>([]);
+  const [assignments, setAssignments] = useState<ShiftAssignment[]>([]);
+  const [employees, setEmployees] = useState<ShiftEmployeeOption[]>([]);
+  const [logs, setLogs] = useState<AuditLog[]>([]);
 
   const [draft, setDraft] = useState<ShiftsFilterState>(DEFAULT_SHIFTS_FILTERS);
   const [applied, setApplied] = useState<ShiftsFilterState>(DEFAULT_SHIFTS_FILTERS);
@@ -41,11 +41,102 @@ export default function ShiftsManagementPage() {
   const [viewingShift, setViewingShift] = useState<Shift | null>(null);
   const [toast, setToast] = useState<string | null>(null);
 
+  const fetchShiftsAndUsers = useCallback(async () => {
+    try {
+      const [shiftsRes, usersRes] = await Promise.allSettled([
+        axiosInstance.get('/shifts'),
+        axiosInstance.get('/users', { params: { limit: 100 } }),
+      ]);
+
+      const shiftsRaw =
+        shiftsRes.status === 'fulfilled' && Array.isArray(shiftsRes.value.data?.data)
+          ? shiftsRes.value.data.data
+          : [];
+
+      const usersRaw =
+        usersRes.status === 'fulfilled'
+          ? usersRes.value.data?.data?.users ||
+            usersRes.value.data?.data?.items ||
+            (Array.isArray(usersRes.value.data?.data) ? usersRes.value.data.data : [])
+          : [];
+
+      const mappedShifts: Shift[] = shiftsRaw.map((s: any) => {
+        const start = s.startTime || '09:00';
+        const end = s.endTime || '18:00';
+        const brk = Number(s.breakDuration ?? s.breakMinutes ?? 60);
+        return {
+          id: String(s._id || s.id),
+          name: s.name || 'Shift',
+          code: s.code || String(s.name || 'SH').slice(0, 5).toUpperCase(),
+          startTime: start,
+          endTime: end,
+          breakMinutes: brk,
+          workingHours: s.workingHours || calcWorkingHours(start, end, brk),
+          type: (s.type || 'General') as Shift['type'],
+          assignedCount: Number(s.employeeCount ?? s.assignedCount ?? 0),
+          status: s.isActive === false || s.status === 'Inactive' ? 'Inactive' : 'Active',
+          allowedLateMinutes: Number(s.allowedLateMinutes ?? s.graceMinutes ?? 15),
+          allowedEarlyOutMinutes: Number(s.allowedEarlyOutMinutes ?? 10),
+          weeklyOff: Array.isArray(s.weeklyOff) ? s.weeklyOff : ['Sun'],
+          notes: s.notes || s.description || '',
+          createdBy: s.createdBy || 'HR',
+          createdAt: s.createdAt || new Date().toISOString(),
+          updatedBy: s.updatedBy,
+          updatedAt: s.updatedAt,
+        };
+      });
+
+      const mappedEmployees: ShiftEmployeeOption[] = usersRaw.map((u: any) => ({
+        id: u.employeeId || String(u._id || u.id),
+        userId: String(u._id || u.id),
+        name:
+          u.name ||
+          `${u.firstName || ''} ${u.lastName || ''}`.trim() ||
+          u.email ||
+          'Employee',
+        department: u.department || u.company || 'General',
+      }));
+
+      const mappedAssignments: ShiftAssignment[] = usersRaw
+        .filter((u: any) => Boolean(u.shiftId))
+        .map((u: any) => ({
+          id: `assign-${u._id || u.id}`,
+          shiftId: typeof u.shiftId === 'object' ? String(u.shiftId._id || u.shiftId.id) : String(u.shiftId),
+          empId: u.employeeId || String(u._id || u.id),
+          empName:
+            u.name ||
+            `${u.firstName || ''} ${u.lastName || ''}`.trim() ||
+            u.email ||
+            'Employee',
+          department: u.department || 'General',
+          effectiveFrom: u.createdAt ? new Date(u.createdAt).toISOString().slice(0, 10) : '',
+        }));
+
+      setShifts(mappedShifts);
+      setEmployees(mappedEmployees);
+      setAssignments(mappedAssignments);
+    } catch (err) {
+      console.error('Failed to load shifts:', err);
+      setShifts([]);
+      setEmployees([]);
+      setAssignments([]);
+    }
+  }, []);
+
+  useEffect(() => {
+    fetchShiftsAndUsers();
+  }, [fetchShiftsAndUsers]);
+
   useEffect(() => {
     if (!toast) return;
     const id = setTimeout(() => setToast(null), 2400);
     return () => clearTimeout(id);
   }, [toast]);
+
+  const departments = useMemo(
+    () => Array.from(new Set(employees.map((e) => e.department).filter(Boolean))).sort(),
+    [employees]
+  );
 
   const filtered = useMemo(() => {
     return shifts.filter((s) => {
@@ -71,79 +162,113 @@ export default function ShiftsManagementPage() {
   const handleAdd = () => { setEditing(null); setFormOpen(true); };
   const handleEdit = (s: Shift) => { setEditing(s); setFormOpen(true); };
 
-  const handleSave = (data: Omit<Shift, 'id' | 'assignedCount' | 'createdBy' | 'createdAt' | 'updatedBy' | 'updatedAt'>) => {
-    if (editing) {
-      setShifts((arr) => arr.map((s) => (s.id === editing.id ? { ...s, ...data, updatedBy: 'Admin', updatedAt: new Date().toISOString() } : s)));
-      pushLog({ shiftId: editing.id, shiftName: data.name, action: 'edited', actor: 'Admin', detail: 'Shift details updated' });
-      setToast('Shift updated');
-    } else {
-      const id = `sh-${Date.now()}`;
-      const newShift: Shift = { ...data, id, assignedCount: 0, createdBy: 'Admin', createdAt: new Date().toISOString() };
-      setShifts((arr) => [newShift, ...arr]);
-      pushLog({ shiftId: id, shiftName: data.name, action: 'created', actor: 'Admin', detail: 'New shift created' });
-      setToast('Shift created');
+  const handleSave = async (data: Omit<Shift, 'id' | 'assignedCount' | 'createdBy' | 'createdAt' | 'updatedBy' | 'updatedAt'>) => {
+    try {
+      const payload = {
+        name: data.name,
+        startTime: data.startTime,
+        endTime: data.endTime,
+        breakDuration: data.breakMinutes,
+      };
+      if (editing) {
+        await axiosInstance.put(`/shifts/${editing.id}`, payload);
+        pushLog({ shiftId: editing.id, shiftName: data.name, action: 'edited', actor: 'HR', detail: 'Shift details updated' });
+        setToast('Shift updated');
+      } else {
+        const res = await axiosInstance.post('/shifts', payload);
+        const createdId = String(res.data?.data?._id || Date.now());
+        pushLog({ shiftId: createdId, shiftName: data.name, action: 'created', actor: 'HR', detail: 'New shift created' });
+        setToast('Shift created');
+      }
+      await fetchShiftsAndUsers();
+    } catch (err: any) {
+      setToast(err?.response?.data?.message || 'Failed to save shift');
     }
   };
 
-  const handleDuplicate = (s: Shift) => {
-    const id = `sh-${Date.now()}`;
-    const copy: Shift = { ...s, id, name: `${s.name} (Copy)`, code: `${s.code}-C`, assignedCount: 0, createdBy: 'Admin', createdAt: new Date().toISOString() };
-    setShifts((arr) => [copy, ...arr]);
-    pushLog({ shiftId: id, shiftName: copy.name, action: 'duplicated', actor: 'Admin', detail: `Duplicated from ${s.name}` });
-    setToast('Shift duplicated');
+  const handleDuplicate = async (s: Shift) => {
+    try {
+      const res = await axiosInstance.post('/shifts', {
+        name: `${s.name} (Copy)`,
+        startTime: s.startTime,
+        endTime: s.endTime,
+        breakDuration: s.breakMinutes,
+      });
+      const createdId = String(res.data?.data?._id || Date.now());
+      pushLog({ shiftId: createdId, shiftName: `${s.name} (Copy)`, action: 'duplicated', actor: 'HR', detail: `Duplicated from ${s.name}` });
+      setToast('Shift duplicated');
+      await fetchShiftsAndUsers();
+    } catch (err: any) {
+      setToast(err?.response?.data?.message || 'Failed to duplicate shift');
+    }
   };
 
-  const handleDelete = (ids: string[]) => {
+  const handleDelete = async (ids: string[]) => {
     const targets = shifts.filter((s) => ids.includes(s.id));
     if (!window.confirm(`Delete ${targets.length} shift(s)? This cannot be undone.`)) return;
-    setShifts((arr) => arr.filter((s) => !ids.includes(s.id)));
-    setAssignments((arr) => arr.filter((a) => !ids.includes(a.shiftId)));
-    targets.forEach((t) => pushLog({ shiftId: t.id, shiftName: t.name, action: 'deleted', actor: 'Admin' }));
-    setToast(`${targets.length} shift(s) deleted`);
+    try {
+      await Promise.all(ids.map((id) => axiosInstance.delete(`/shifts/${id}`)));
+      targets.forEach((t) => pushLog({ shiftId: t.id, shiftName: t.name, action: 'deleted', actor: 'HR' }));
+      setToast(`${targets.length} shift(s) deleted`);
+      await fetchShiftsAndUsers();
+    } catch (err: any) {
+      setToast(err?.response?.data?.message || 'Cannot delete shift with assigned employees');
+    }
   };
 
-  const handleToggleStatus = (ids: string[]) => {
-    setShifts((arr) =>
-      arr.map((s) => {
-        if (!ids.includes(s.id)) return s;
-        const next = s.status === 'Active' ? 'Inactive' : 'Active';
-        pushLog({ shiftId: s.id, shiftName: s.name, action: 'status-changed', actor: 'Admin', detail: `${s.status} → ${next}` });
-        return { ...s, status: next, updatedBy: 'Admin', updatedAt: new Date().toISOString() };
-      })
-    );
-    setToast('Status updated');
+  const handleToggleStatus = async (ids: string[]) => {
+    try {
+      await Promise.all(
+        ids.map((id) => {
+          const s = shifts.find((x) => x.id === id);
+          const next = s?.status === 'Active' ? 'Inactive' : 'Active';
+          return axiosInstance.put(`/shifts/${id}`, { isActive: next === 'Active' });
+        })
+      );
+      setToast('Status updated');
+      await fetchShiftsAndUsers();
+    } catch (err: any) {
+      setToast(err?.response?.data?.message || 'Failed to update status');
+    }
   };
 
   const handleViewAssigned = (s: Shift) => { setViewingShift(s); setAssignedOpen(true); };
 
-  const handleAssign = ({ shiftId, empIds, effectiveFrom, effectiveTo }: { shiftId: string; empIds: string[]; effectiveFrom: string; effectiveTo: string }) => {
+  const handleAssign = async ({ shiftId, empIds, effectiveFrom, effectiveTo }: { shiftId: string; empIds: string[]; effectiveFrom: string; effectiveTo: string }) => {
     const target = shifts.find((s) => s.id === shiftId);
     if (!target) return;
-    const newAssignments: ShiftAssignment[] = empIds.map((empId) => {
-      const e = SAMPLE_EMPLOYEES.find((x) => x.id === empId);
-      return {
-        id: `a-${Date.now()}-${empId}`,
-        shiftId,
-        empId,
-        empName: e?.name ?? empId,
-        department: e?.department ?? '—',
-        effectiveFrom,
-        effectiveTo: effectiveTo || undefined,
-      };
-    });
-    setAssignments((arr) => [...newAssignments, ...arr]);
-    setShifts((arr) => arr.map((s) => (s.id === shiftId ? { ...s, assignedCount: s.assignedCount + empIds.length } : s)));
-    pushLog({ shiftId, shiftName: target.name, action: 'assigned', actor: 'Admin', detail: `${empIds.length} employee(s) assigned` });
-    setToast(`Assigned ${empIds.length} employee(s)`);
+    try {
+      await Promise.all(
+        empIds.map((empId) => {
+          const emp = employees.find((x) => x.id === empId);
+          if (!emp?.userId) return Promise.resolve();
+          return axiosInstance.put(`/users/${emp.userId}`, { shiftId });
+        })
+      );
+      void effectiveFrom;
+      void effectiveTo;
+      pushLog({ shiftId, shiftName: target.name, action: 'assigned', actor: 'HR', detail: `${empIds.length} employee(s) assigned` });
+      setToast(`Assigned ${empIds.length} employee(s)`);
+      await fetchShiftsAndUsers();
+    } catch (err: any) {
+      setToast(err?.response?.data?.message || 'Failed to assign shift');
+    }
   };
 
-  const handleRemoveAssignment = (assignmentId: string) => {
+  const handleRemoveAssignment = async (assignmentId: string) => {
     const a = assignments.find((x) => x.id === assignmentId);
     if (!a) return;
     if (!window.confirm(`Remove ${a.empName} from this shift?`)) return;
-    setAssignments((arr) => arr.filter((x) => x.id !== assignmentId));
-    setShifts((arr) => arr.map((s) => (s.id === a.shiftId ? { ...s, assignedCount: Math.max(0, s.assignedCount - 1) } : s)));
-    setToast('Assignment removed');
+    const emp = employees.find((e) => e.id === a.empId);
+    try {
+      if (emp?.userId) {
+        await axiosInstance.put(`/users/${emp.userId}`, { shiftId: null });
+      }
+      setToast('Assignment removed');
+      await fetchShiftsAndUsers();
+    } catch (err: any) {
+      setToast(err?.response?.data?.message || 'Failed to remove assignment');
+    }
   };
 
   const handleChangeShiftAssignment = () => {
@@ -151,7 +276,6 @@ export default function ShiftsManagementPage() {
     setAssignOpen(true);
   };
 
-  // Exports
   const exportCSV = () => {
     const headers = ['Name', 'Code', 'Start', 'End', 'Break (m)', 'Hours', 'Type', 'Assigned', 'Status'];
     const escape = (v: string) => `"${v.replace(/"/g, '""')}"`;
@@ -200,6 +324,7 @@ export default function ShiftsManagementPage() {
         onDraftChange={setDraft}
         onApply={() => setApplied(draft)}
         onReset={() => { setDraft(DEFAULT_SHIFTS_FILTERS); setApplied(DEFAULT_SHIFTS_FILTERS); }}
+        departments={departments}
       />
 
       <ShiftsTable
@@ -219,7 +344,14 @@ export default function ShiftsManagementPage() {
       </div>
 
       <ShiftFormModal isOpen={formOpen} onClose={() => setFormOpen(false)} editing={editing} onSave={handleSave} />
-      <AssignShiftModal isOpen={assignOpen} onClose={() => setAssignOpen(false)} shifts={shifts} onAssign={handleAssign} />
+      <AssignShiftModal
+        isOpen={assignOpen}
+        onClose={() => setAssignOpen(false)}
+        shifts={shifts}
+        employees={employees}
+        departments={departments}
+        onAssign={handleAssign}
+      />
       <AssignedEmployeesModal
         isOpen={assignedOpen}
         onClose={() => setAssignedOpen(false)}

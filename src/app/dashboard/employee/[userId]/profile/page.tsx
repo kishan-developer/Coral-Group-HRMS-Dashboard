@@ -17,14 +17,13 @@ import {
   CheckCircle2,
 } from 'lucide-react';
 import { useParams } from 'next/navigation';
-import { getToken } from '@/lib/auth';
+import axiosInstance from '@/lib/axiosInstance';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 
 export default function EmployeeProfilePage() {
   const params = useParams();
   const userId = params.userId as string;
-  const BACKEND_URL = process.env.NEXT_PUBLIC_API_URL || '';
 
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
@@ -51,36 +50,21 @@ export default function EmployeeProfilePage() {
     setTimeout(() => setToast(null), 3000);
   };
 
-  const getApiUrl = (path: string) => {
-    const envUrl = process.env.NEXT_PUBLIC_API_URL || '';
-    let base = envUrl.trim().replace(/\/+$/, '');
-
-    if (!base.endsWith('/api/v1')) {
-      if (base.endsWith('/api')) {
-        base = `${base}/v1`;
-      } else {
-        base = `${base}/api/v1`;
-      }
-    }
-
-    const cleanPath = path.replace(/^\/+/, '');
-    return `${base}/${cleanPath}`;
-  };
-
   const fetchProfile = async () => {
     try {
-      const token = getToken();
-      const headers: Record<string, string> = { 'Content-Type': 'application/json' };
-      if (token) headers['Authorization'] = `Bearer ${token}`;
-
-      const response = await fetch(getApiUrl(`users/${userId}`), { headers });
-      const data = await response.json();
-      if (data.success && data.data) {
+      const response = await axiosInstance.get(`/users/${userId}`);
+      const data = response.data;
+      if (data?.success && data.data) {
         setProfile(data.data);
         setFormData(data.data);
+      } else {
+        setProfile(null);
+        setFormData({});
       }
     } catch (error) {
       console.error('Error fetching employee profile from backend:', error);
+      setProfile(null);
+      setFormData({});
     } finally {
       setLoading(false);
     }
@@ -89,35 +73,30 @@ export default function EmployeeProfilePage() {
   const handleSave = async () => {
     setSaving(true);
     try {
-      const token = getToken();
-      const headers: Record<string, string> = { 'Content-Type': 'application/json' };
-      if (token) headers['Authorization'] = `Bearer ${token}`;
-
-      let response = await fetch(getApiUrl(`users/${userId}/profile`), {
-        method: 'PUT',
-        headers,
-        body: JSON.stringify(formData),
-      });
-
-      if (!response.ok) {
-        response = await fetch(getApiUrl(`users/${userId}`), {
-          method: 'PUT',
-          headers,
-          body: JSON.stringify(formData),
-        });
+      let response;
+      try {
+        response = await axiosInstance.put(`/users/${userId}/profile`, formData);
+      } catch {
+        response = await axiosInstance.put(`/users/${userId}`, formData);
       }
 
-      const data = await response.json();
-      if (response.ok && (data.success || response.ok)) {
+      const data = response.data;
+      if (data?.success) {
         setProfile(data.data || formData);
+        setFormData(data.data || formData);
         setEditing(false);
         showToast('Profile updated successfully!', 'success');
       } else {
-        showToast(data.message || data.error?.message || 'Failed to update profile', 'error');
+        showToast(data?.message || data?.error?.message || 'Failed to update profile', 'error');
       }
-    } catch (error) {
+    } catch (error: any) {
       console.error('Error saving profile:', error);
-      showToast('Error persisting profile updates', 'error');
+      showToast(
+        error?.response?.data?.error?.message ||
+          error?.response?.data?.message ||
+          'Error persisting profile updates',
+        'error'
+      );
     } finally {
       setSaving(false);
     }
@@ -307,9 +286,9 @@ export default function EmployeeProfilePage() {
                         className="w-full px-3 py-2 border border-zinc-300 dark:border-zinc-700 rounded-lg bg-white dark:bg-zinc-800 text-zinc-900 dark:text-zinc-50"
                       >
                         <option value="">Select Gender</option>
-                        <option value="Male">Male</option>
-                        <option value="Female">Female</option>
-                        <option value="Other">Other</option>
+                        <option value="male">Male</option>
+                        <option value="female">Female</option>
+                        <option value="other">Other</option>
                       </select>
                     ) : (
                       <p className="p-2.5 rounded-lg bg-zinc-50 dark:bg-zinc-800 font-medium text-zinc-900 dark:text-zinc-50 capitalize">{formData.gender || '-'}</p>
@@ -324,8 +303,10 @@ export default function EmployeeProfilePage() {
                         className="w-full px-3 py-2 border border-zinc-300 dark:border-zinc-700 rounded-lg bg-white dark:bg-zinc-800 text-zinc-900 dark:text-zinc-50"
                       >
                         <option value="">Select Status</option>
-                        <option value="Single">Single</option>
-                        <option value="Married">Married</option>
+                        <option value="single">Single</option>
+                        <option value="married">Married</option>
+                        <option value="divorced">Divorced</option>
+                        <option value="widowed">Widowed</option>
                       </select>
                     ) : (
                       <p className="p-2.5 rounded-lg bg-zinc-50 dark:bg-zinc-800 font-medium text-zinc-900 dark:text-zinc-50 capitalize">{formData.maritalStatus || '-'}</p>
@@ -459,9 +440,40 @@ export default function EmployeeProfilePage() {
             )}
 
             {activeTab === 'documents' && (
-              <div className="p-8 text-center text-xs text-zinc-500 space-y-2">
-                <FileText className="h-8 w-8 text-[#94cb3d] mx-auto mb-2" />
-                <p>Verified employee documents & credentials stored in database.</p>
+              <div className="space-y-4 text-xs">
+                <h3 className="text-sm font-bold text-zinc-900 dark:text-zinc-50">Uploaded Documents</h3>
+                {Array.isArray(formData.documents) && formData.documents.length > 0 ? (
+                  <div className="space-y-2">
+                    {formData.documents.map((doc: any, idx: number) => (
+                      <div
+                        key={doc._id || doc.name || idx}
+                        className="flex items-center justify-between p-3 rounded-lg border border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-zinc-800/50"
+                      >
+                        <div className="flex items-center gap-2 min-w-0">
+                          <FileText className="h-4 w-4 text-[#94cb3d] shrink-0" />
+                          <span className="font-medium text-zinc-900 dark:text-zinc-50 truncate">
+                            {doc.name || doc.originalName || 'Document'}
+                          </span>
+                        </div>
+                        {doc.url && (
+                          <a
+                            href={doc.url}
+                            target="_blank"
+                            rel="noreferrer"
+                            className="text-[#94cb3d] font-semibold hover:underline shrink-0"
+                          >
+                            View
+                          </a>
+                        )}
+                      </div>
+                    ))}
+                  </div>
+                ) : (
+                  <div className="p-8 text-center text-xs text-zinc-500 space-y-2">
+                    <FileText className="h-8 w-8 text-zinc-300 dark:text-zinc-700 mx-auto mb-2" />
+                    <p>No documents uploaded yet.</p>
+                  </div>
+                )}
               </div>
             )}
           </div>

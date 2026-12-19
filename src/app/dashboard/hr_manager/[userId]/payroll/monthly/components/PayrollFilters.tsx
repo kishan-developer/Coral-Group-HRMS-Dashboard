@@ -5,9 +5,26 @@ import { Calendar, Building2, Search } from 'lucide-react';
 interface PayrollFiltersProps {
   selectedMonth: string;
   onMonthChange: (month: string) => void;
+  selectedDepartment?: string;
+  onDepartmentChange?: (dept: string) => void;
+  selectedStatus?: string;
+  onStatusChange?: (status: string) => void;
+  searchQuery?: string;
+  onSearchChange?: (q: string) => void;
+  departments?: string[];
 }
 
-export default function PayrollFilters({ selectedMonth, onMonthChange }: PayrollFiltersProps) {
+export default function PayrollFilters({
+  selectedMonth,
+  onMonthChange,
+  selectedDepartment = '',
+  onDepartmentChange,
+  selectedStatus = '',
+  onStatusChange,
+  searchQuery = '',
+  onSearchChange,
+  departments = [],
+}: PayrollFiltersProps) {
   return (
     <div className="flex flex-wrap gap-4">
       {/* Month/Year */}
@@ -18,17 +35,12 @@ export default function PayrollFilters({ selectedMonth, onMonthChange }: Payroll
             Month/Year
           </div>
         </label>
-        <select
+        <input
+          type="month"
           value={selectedMonth}
           onChange={(e) => onMonthChange(e.target.value)}
           className="w-full px-3 py-2 border border-zinc-300 dark:border-zinc-700 rounded-lg bg-white dark:bg-zinc-800 text-zinc-900 dark:text-zinc-100 focus:ring-2 focus:ring-[#94cb3d] focus:border-transparent"
-        >
-          <option value="2024-05">May 2024</option>
-          <option value="2024-04">April 2024</option>
-          <option value="2024-03">March 2024</option>
-          <option value="2024-02">February 2024</option>
-          <option value="2024-01">January 2024</option>
-        </select>
+        />
       </div>
 
       {/* Department */}
@@ -39,19 +51,26 @@ export default function PayrollFilters({ selectedMonth, onMonthChange }: Payroll
             Department
           </div>
         </label>
-        <select className="w-full px-3 py-2 border border-zinc-300 dark:border-zinc-700 rounded-lg bg-white dark:bg-zinc-800 text-zinc-900 dark:text-zinc-100 focus:ring-2 focus:ring-[#94cb3d] focus:border-transparent">
+        <select
+          value={selectedDepartment}
+          onChange={(e) => onDepartmentChange?.(e.target.value)}
+          className="w-full px-3 py-2 border border-zinc-300 dark:border-zinc-700 rounded-lg bg-white dark:bg-zinc-800 text-zinc-900 dark:text-zinc-100 focus:ring-2 focus:ring-[#94cb3d] focus:border-transparent"
+        >
           <option value="">All Departments</option>
-          <option value="sales">Sales</option>
-          <option value="hr">HR</option>
-          <option value="it">IT</option>
-          <option value="finance">Finance</option>
+          {departments.map((d) => (
+            <option key={d} value={d}>{d}</option>
+          ))}
         </select>
       </div>
 
       {/* Status */}
       <div className="flex-1 min-w-[160px]">
         <label className="block text-sm font-medium text-zinc-700 dark:text-zinc-300 mb-2">Status</label>
-        <select className="w-full px-3 py-2 border border-zinc-300 dark:border-zinc-700 rounded-lg bg-white dark:bg-zinc-800 text-zinc-900 dark:text-zinc-100 focus:ring-2 focus:ring-[#94cb3d] focus:border-transparent">
+        <select
+          value={selectedStatus}
+          onChange={(e) => onStatusChange?.(e.target.value)}
+          className="w-full px-3 py-2 border border-zinc-300 dark:border-zinc-700 rounded-lg bg-white dark:bg-zinc-800 text-zinc-900 dark:text-zinc-100 focus:ring-2 focus:ring-[#94cb3d] focus:border-transparent"
+        >
           <option value="">All Status</option>
           <option value="processed">Processed</option>
           <option value="pending">Pending</option>
@@ -69,6 +88,8 @@ export default function PayrollFilters({ selectedMonth, onMonthChange }: Payroll
         </label>
         <input
           type="text"
+          value={searchQuery}
+          onChange={(e) => onSearchChange?.(e.target.value)}
           placeholder="Employee Name or ID"
           className="w-full px-3 py-2 border border-zinc-300 dark:border-zinc-700 rounded-lg bg-white dark:bg-zinc-800 text-zinc-900 dark:text-zinc-100 focus:ring-2 focus:ring-[#94cb3d] focus:border-transparent"
         />

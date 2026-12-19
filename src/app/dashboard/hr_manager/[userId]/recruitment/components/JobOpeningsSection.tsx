@@ -14,6 +14,7 @@ interface JobOpening {
 
 interface JobOpeningsSectionProps {
   jobOpenings: JobOpening[];
+  onCreateJob?: () => void;
   onViewApplicants: (id: string) => void;
   onEditJob: (id: string) => void;
   onClosePosition: (id: string) => void;
@@ -22,6 +23,7 @@ interface JobOpeningsSectionProps {
 
 export default function JobOpeningsSection({
   jobOpenings,
+  onCreateJob,
   onViewApplicants,
   onEditJob,
   onClosePosition,
@@ -33,7 +35,7 @@ export default function JobOpeningsSection({
       closed: 'bg-gray-100 text-gray-700 dark:bg-gray-900/30 dark:text-gray-400',
     };
     return (
-      <span className={`px-2 py-0.5 rounded-full text-xs font-medium ${styles[status as keyof typeof styles]}`}>
+      <span className={`px-2 py-0.5 rounded-full text-xs font-medium ${styles[status as keyof typeof styles] || styles.open}`}>
         {status.charAt(0).toUpperCase() + status.slice(1)}
       </span>
     );
@@ -43,14 +45,21 @@ export default function JobOpeningsSection({
     <div className="bg-white dark:bg-zinc-900 rounded-xl border border-zinc-200 dark:border-zinc-800 p-4">
       <div className="flex items-center justify-between mb-4">
         <h3 className="text-sm font-semibold text-zinc-700 dark:text-zinc-300">Active Job Openings</h3>
-        <button className="text-xs text-[#94cb3d] hover:text-[#7ab32e] font-medium flex items-center gap-1">
+        <button
+          onClick={onCreateJob}
+          className="text-xs text-[#94cb3d] hover:text-[#7ab32e] font-medium flex items-center gap-1"
+        >
           <Plus className="h-3 w-3" />
           Create Job
         </button>
       </div>
 
       <div className="space-y-3">
-        {jobOpenings.map((job) => (
+        {jobOpenings.length === 0 ? (
+          <div className="py-8 text-center text-xs text-zinc-500 dark:text-zinc-400">
+            No job openings found.
+          </div>
+        ) : jobOpenings.map((job) => (
           <div key={job.id} className="border border-zinc-200 dark:border-zinc-700 rounded-lg p-3">
             <div className="flex items-start justify-between mb-2">
               <div className="flex-1">

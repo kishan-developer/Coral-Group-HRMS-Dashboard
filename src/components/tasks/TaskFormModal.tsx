@@ -381,7 +381,7 @@ export default function TaskFormModal({
                     key={idx}
                     className="flex items-center justify-between gap-2 px-3 py-1.5 rounded-sm bg-zinc-50 dark:bg-zinc-950 border border-zinc-200/70 dark:border-zinc-800 text-xs"
                   >
-                    <span className="truncate text-zinc-700 dark:text-zinc-300">{item.title}</span>
+                    <span className="truncate text-zinc-800 dark:text-white">{item.title}</span>
                     <button
                       type="button"
                       onClick={() => setChecklist((prev) => prev.filter((_, i) => i !== idx))}

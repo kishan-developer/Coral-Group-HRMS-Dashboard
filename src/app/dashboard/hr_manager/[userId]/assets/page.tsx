@@ -1,41 +1,26 @@
 'use client';
 
-import { useState, useMemo } from 'react';
-import { useParams, useRouter } from 'next/navigation';
-import Link from 'next/link';
+import { useState, useMemo, useEffect } from 'react';
 import {
   Package,
   Laptop,
   Smartphone,
-  Printer,
   Wrench,
   Search,
   Plus,
   Download,
   CheckCircle2,
-  AlertTriangle,
-  Clock,
-  Building2,
-  User,
-  Barcode,
   X,
   Eye,
-  ArrowUpRight,
-  ShieldCheck,
-  TrendingUp,
-  MoreVertical,
-  QrCode,
   HardDrive,
   UserCheck,
   RotateCcw,
-  Calendar,
-  Check,
-  ShieldAlert,
 } from 'lucide-react';
-import { Card, CardContent } from '@/components/ui/card';
+import { Card } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
+import axiosInstance from '@/lib/axiosInstance';
 
 export interface HRAsset {
   id: string;
@@ -50,20 +35,24 @@ export interface HRAsset {
   assignedDate?: string;
   purchaseDate: string;
   warrantyExpiry: string;
-  value: number; // INR ₹
+  value: number;
   location: string;
 }
 
-export default function HRAssetsPage() {
-  const params = useParams();
-  const router = useRouter();
-  const userId = params.userId as string;
+interface EmployeeOption {
+  id: string;
+  name: string;
+  employeeId: string;
+  department: string;
+}
 
+export default function HRAssetsPage() {
   const [searchTerm, setSearchTerm] = useState('');
   const [statusFilter, setStatusFilter] = useState<string>('All');
   const [categoryFilter, setCategoryFilter] = useState<string>('All');
   const [locationFilter, setLocationFilter] = useState<string>('All');
   const [toast, setToast] = useState<{ message: string; type: 'success' | 'info' | 'warning' } | null>(null);
+  const [loading, setLoading] = useState(true);
 
   // Modals
   const [registerAssetModal, setRegisterAssetModal] = useState(false);
@@ -73,180 +62,163 @@ export default function HRAssetsPage() {
 
   // Form State - Register Asset
   const [newName, setNewName] = useState('');
-  const [newCode, setNewCode] = useState(`AST-${Math.floor(1000 + Math.random() * 9000)}`);
+  const [newCode, setNewCode] = useState('');
   const [newCategory, setNewCategory] = useState<HRAsset['category']>('Laptop');
   const [newSerial, setNewSerial] = useState('');
   const [newValue, setNewValue] = useState('');
-  const [newLocation, setNewLocation] = useState('Coral HQ - Delhi');
+  const [newLocation, setNewLocation] = useState('');
 
   // Form State - Allocate Asset
-  const [targetEmployee, setTargetEmployee] = useState('Kishan Kumar (CG-EMP-001)');
-  const [targetDept, setTargetDept] = useState('Executive Board');
+  const [employees, setEmployees] = useState<EmployeeOption[]>([]);
+  const [targetEmployeeId, setTargetEmployeeId] = useState('');
+  const [targetDept, setTargetDept] = useState('');
 
-  // Sample Asset Dataset
-  const [assets, setAssets] = useState<HRAsset[]>([
-    {
-      id: 'ast-101',
-      assetCode: 'AST-LAP-001',
-      name: 'MacBook Pro 16" M3 Max (36GB RAM / 1TB SSD)',
-      category: 'Laptop',
-      serialNumber: 'C02G90XXMD6M',
-      status: 'Assigned',
-      assignedTo: 'Kishan Kumar',
-      assignedEmail: 'kishan@coral-group.in',
-      assignedDepartment: 'Executive Board',
-      assignedDate: '2026-01-15',
-      purchaseDate: '2026-01-10',
-      warrantyExpiry: '2029-01-10',
-      value: 249900,
-      location: 'Coral HQ - Delhi',
-    },
-    {
-      id: 'ast-102',
-      assetCode: 'AST-LAP-002',
-      name: 'Dell XPS 15 9530 i9 32GB RTX 4060',
-      category: 'Laptop',
-      serialNumber: 'DLXPS-8874-99',
-      status: 'Assigned',
-      assignedTo: 'Sarah Johnson',
-      assignedEmail: 'sarah.j@coral-group.in',
-      assignedDepartment: 'Human Resources',
-      assignedDate: '2026-02-01',
-      purchaseDate: '2026-01-20',
-      warrantyExpiry: '2028-01-20',
-      value: 185000,
-      location: 'Coral Tech - Mumbai',
-    },
-    {
-      id: 'ast-103',
-      assetCode: 'AST-MON-005',
-      name: 'Dell UltraSharp 27" 4K USB-C Hub Monitor (U2723QE)',
-      category: 'Monitor',
-      serialNumber: 'CN-04491X-74261',
-      status: 'Assigned',
-      assignedTo: 'Priya Sharma',
-      assignedEmail: 'priya.s@coral-group.in',
-      assignedDepartment: 'Engineering',
-      assignedDate: '2026-03-10',
-      purchaseDate: '2026-03-01',
-      warrantyExpiry: '2027-03-01',
-      value: 48000,
-      location: 'Coral Tech - Bangalore',
-    },
-    {
-      id: 'ast-104',
-      assetCode: 'AST-MOB-012',
-      name: 'iPhone 15 Pro Max 256GB Natural Titanium',
-      category: 'Mobile',
-      serialNumber: 'F2LFX001992M',
-      status: 'Assigned',
-      assignedTo: 'Amit Verma',
-      assignedEmail: 'amit.v@coral-group.in',
-      assignedDepartment: 'Finance',
-      assignedDate: '2026-04-05',
-      purchaseDate: '2026-04-01',
-      warrantyExpiry: '2027-04-01',
-      value: 134900,
-      location: 'Coral HQ - Delhi',
-    },
-    {
-      id: 'ast-105',
-      assetCode: 'AST-LAP-009',
-      name: 'ThinkPad X1 Carbon Gen 11 i7 16GB',
-      category: 'Laptop',
-      serialNumber: 'LNV-TPX1-8849',
-      status: 'Available',
-      purchaseDate: '2026-05-15',
-      warrantyExpiry: '2028-05-15',
-      value: 142000,
-      location: 'Coral HQ - Delhi',
-    },
-    {
-      id: 'ast-106',
-      assetCode: 'AST-EQU-022',
-      name: 'HP LaserJet Enterprise Color MFP Printer',
-      category: 'Office Equipment',
-      serialNumber: 'HP-MFP-9921',
-      status: 'Maintenance',
-      purchaseDate: '2025-08-10',
-      warrantyExpiry: '2026-08-10',
-      value: 89000,
-      location: 'Coral Tech - Mumbai',
-    },
-  ]);
+  const [assets, setAssets] = useState<HRAsset[]>([]);
+
+  const fetchAssetsAndEmployees = async () => {
+    try {
+      setLoading(true);
+      const [assetsRes, employeesRes] = await Promise.allSettled([
+        axiosInstance.get('/assets'),
+        axiosInstance.get('/employees'),
+      ]);
+
+      if (assetsRes.status === 'fulfilled') {
+        const raw = Array.isArray(assetsRes.value.data?.data) ? assetsRes.value.data.data : [];
+        const mapped: HRAsset[] = raw.map((a: any) => ({
+          id: a._id || a.id || '',
+          assetCode: a.assetCode || a.code || a.serialNumber || '',
+          name: a.name || '',
+          category: a.category || a.type || 'Laptop',
+          serialNumber: a.serialNumber || '',
+          status: a.status || 'Available',
+          assignedTo: typeof a.assignedTo === 'object'
+            ? `${a.assignedTo?.firstName || ''} ${a.assignedTo?.lastName || ''}`.trim()
+            : a.assignedTo,
+          assignedEmail: a.assignedEmail || a.assignedTo?.email,
+          assignedDepartment: a.assignedDepartment || a.assignedTo?.department,
+          assignedDate: a.assignedDate ? String(a.assignedDate).split('T')[0] : undefined,
+          purchaseDate: a.purchaseDate ? String(a.purchaseDate).split('T')[0] : '',
+          warrantyExpiry: a.warrantyExpiry ? String(a.warrantyExpiry).split('T')[0] : '',
+          value: Number(a.value || a.purchaseValue || 0),
+          location: a.location || '',
+        }));
+        setAssets(mapped);
+      } else {
+        setAssets([]);
+      }
+
+      if (employeesRes.status === 'fulfilled') {
+        const rawEmps = Array.isArray(employeesRes.value.data?.data)
+          ? employeesRes.value.data.data
+          : Array.isArray(employeesRes.value.data?.data?.employees)
+            ? employeesRes.value.data.data.employees
+            : [];
+        const mappedEmps: EmployeeOption[] = rawEmps.map((e: any) => ({
+          id: e._id || e.id || '',
+          name: `${e.firstName || ''} ${e.lastName || ''}`.trim() || e.email || 'Unknown',
+          employeeId: e.employeeId || '',
+          department: typeof e.department === 'object' ? e.department?.name || '' : e.department || '',
+        }));
+        setEmployees(mappedEmps);
+        if (mappedEmps.length > 0) {
+          setTargetEmployeeId(mappedEmps[0].id);
+          setTargetDept(mappedEmps[0].department);
+        }
+      } else {
+        setEmployees([]);
+      }
+    } catch (error) {
+      console.error('Error loading assets:', error);
+      setAssets([]);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    fetchAssetsAndEmployees();
+  }, []);
 
   const showNotification = (message: string, type: 'success' | 'info' | 'warning') => {
     setToast({ message, type });
     setTimeout(() => setToast(null), 3500);
   };
 
-  const handleRegisterAsset = (e: React.FormEvent) => {
+  const handleRegisterAsset = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!newName) return;
+    if (!newName || !newSerial) return;
 
-    const asset: HRAsset = {
-      id: `ast-${Date.now()}`,
-      assetCode: newCode || `AST-${Math.floor(1000 + Math.random() * 9000)}`,
+    const payload = {
       name: newName,
+      type: newCategory,
       category: newCategory,
-      serialNumber: newSerial || `SN-${Math.floor(100000 + Math.random() * 900000)}`,
+      assetCode: newCode || undefined,
+      serialNumber: newSerial,
       status: 'Available',
       purchaseDate: new Date().toISOString().split('T')[0],
-      warrantyExpiry: '2028-12-31',
-      value: Number(newValue) || 50000,
+      value: Number(newValue) || 0,
       location: newLocation,
     };
 
-    setAssets([asset, ...assets]);
-    setRegisterAssetModal(false);
-    setNewName('');
-    setNewValue('');
-    setNewSerial('');
-    showNotification(`New asset ${asset.assetCode} registered in inventory!`, 'success');
+    try {
+      await axiosInstance.post('/assets', payload);
+      setRegisterAssetModal(false);
+      setNewName('');
+      setNewCode('');
+      setNewValue('');
+      setNewSerial('');
+      setNewLocation('');
+      showNotification('Asset registration request submitted.', 'success');
+      fetchAssetsAndEmployees();
+    } catch (error) {
+      console.error('Error registering asset:', error);
+      showNotification('Failed to register asset.', 'warning');
+    }
   };
 
-  const handleConfirmAllocation = (e: React.FormEvent) => {
+  const handleConfirmAllocation = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!assetToAllocate) return;
+    if (!assetToAllocate || !targetEmployeeId) return;
 
-    const [empName, empCode] = targetEmployee.split(' (');
+    const emp = employees.find((item) => item.id === targetEmployeeId);
 
-    setAssets((prev) =>
-      prev.map((a) =>
-        a.id === assetToAllocate.id
-          ? {
-            ...a,
-            status: 'Assigned',
-            assignedTo: empName,
-            assignedDepartment: targetDept,
-            assignedDate: new Date().toISOString().split('T')[0],
-          }
-          : a
-      )
-    );
-
-    setAssetToAllocate(null);
-    setAllocateAssetModal(false);
-    showNotification(`Asset ${assetToAllocate.assetCode} allocated to ${empName}!`, 'success');
+    try {
+      await axiosInstance.post(`/assets/${assetToAllocate.id}/assign`, {
+        employeeId: targetEmployeeId,
+        department: targetDept || emp?.department || '',
+        assignedDate: new Date().toISOString().split('T')[0],
+      });
+      setAssetToAllocate(null);
+      setAllocateAssetModal(false);
+      showNotification(`Asset ${assetToAllocate.assetCode} allocated to ${emp?.name || 'employee'}.`, 'success');
+      fetchAssetsAndEmployees();
+    } catch (error) {
+      console.error('Error allocating asset:', error);
+      showNotification('Failed to allocate asset.', 'warning');
+    }
   };
 
-  const handleReturnAsset = (asset: HRAsset) => {
-    setAssets((prev) =>
-      prev.map((a) =>
-        a.id === asset.id
-          ? {
-            ...a,
-            status: 'Available',
-            assignedTo: undefined,
-            assignedEmail: undefined,
-            assignedDepartment: undefined,
-            assignedDate: undefined,
-          }
-          : a
-      )
-    );
-    showNotification(`Asset ${asset.assetCode} returned to available inventory.`, 'info');
+  const handleReturnAsset = async (asset: HRAsset) => {
+    try {
+      await axiosInstance.put(`/assets/${asset.id}`, {
+        status: 'Available',
+        assignedTo: null,
+        assignedDepartment: null,
+        assignedDate: null,
+      });
+      showNotification(`Asset ${asset.assetCode} returned to available inventory.`, 'info');
+      fetchAssetsAndEmployees();
+    } catch (error) {
+      console.error('Error returning asset:', error);
+      showNotification('Failed to return asset.', 'warning');
+    }
   };
+
+  const locations = useMemo(
+    () => Array.from(new Set(assets.map((a) => a.location).filter(Boolean))),
+    [assets]
+  );
 
   const filteredAssets = useMemo(() => {
     return assets.filter((a) => {
@@ -264,12 +236,12 @@ export default function HRAssetsPage() {
     });
   }, [assets, searchTerm, statusFilter, categoryFilter, locationFilter]);
 
-  // Statistics
   const totalAssets = assets.length;
   const assignedCount = assets.filter((a) => a.status === 'Assigned').length;
   const availableCount = assets.filter((a) => a.status === 'Available').length;
   const maintenanceCount = assets.filter((a) => a.status === 'Maintenance').length;
   const totalValue = assets.reduce((acc, curr) => acc + curr.value, 0);
+  const assignedPercent = totalAssets > 0 ? (assignedCount / totalAssets) * 100 : 0;
 
   return (
     <div className="space-y-6 font-sans">
@@ -335,7 +307,7 @@ export default function HRAssetsPage() {
             <span className="text-3xl font-extrabold text-zinc-900 dark:text-zinc-50">{totalAssets}</span>
             <span className="text-xs text-zinc-400 font-medium">₹{(totalValue / 100000).toFixed(1)}L Valuation</span>
           </div>
-          <p className="mt-1 text-[11px] font-semibold text-emerald-600">100% Verified in Audit</p>
+          <p className="mt-1 text-[11px] font-semibold text-emerald-600">Synced with Inventory</p>
         </Card>
 
         <Card className="p-5 rounded-2xl border border-zinc-200/80 dark:border-zinc-800 shadow-xs">
@@ -350,7 +322,7 @@ export default function HRAssetsPage() {
             <span className="text-xs text-zinc-400 font-medium">In Active Custody</span>
           </div>
           <div className="w-full bg-zinc-100 dark:bg-zinc-800 h-1.5 rounded-full mt-2 overflow-hidden">
-            <div className="bg-blue-500 h-full" style={{ width: `${(assignedCount / totalAssets) * 100}%` }} />
+            <div className="bg-blue-500 h-full" style={{ width: `${assignedPercent}%` }} />
           </div>
         </Card>
 
@@ -379,7 +351,7 @@ export default function HRAssetsPage() {
             <span className="text-3xl font-extrabold text-zinc-900 dark:text-zinc-50">{maintenanceCount}</span>
             <span className="text-xs text-zinc-400 font-medium">Service Tickets</span>
           </div>
-          <p className="mt-1 text-[11px] font-semibold text-amber-500">Service SLA: 48 Hours</p>
+          <p className="mt-1 text-[11px] font-semibold text-amber-500">Maintenance queue</p>
         </Card>
       </div>
 
@@ -426,9 +398,9 @@ export default function HRAssetsPage() {
             className="px-3 py-2 text-xs font-semibold rounded-xl bg-zinc-50 dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700 text-zinc-700 dark:text-zinc-200 focus:outline-none focus:ring-2 focus:ring-[#94cb3d]"
           >
             <option value="All">All Locations</option>
-            <option value="Coral HQ - Delhi">Coral HQ - Delhi</option>
-            <option value="Coral Tech - Mumbai">Coral Tech - Mumbai</option>
-            <option value="Coral Tech - Bangalore">Coral Tech - Bangalore</option>
+            {locations.map((loc) => (
+              <option key={loc} value={loc}>{loc}</option>
+            ))}
           </select>
         </div>
       </div>
@@ -454,97 +426,111 @@ export default function HRAssetsPage() {
               </tr>
             </thead>
             <tbody className="divide-y divide-zinc-200 dark:divide-zinc-800">
-              {filteredAssets.map((asset) => (
-                <tr key={asset.id} className="hover:bg-zinc-50/60 dark:hover:bg-zinc-800/40 transition-colors">
-                  <td className="px-4 py-3.5">
-                    <div className="flex items-center gap-3">
-                      <div className="p-2 bg-zinc-100 dark:bg-zinc-800 text-zinc-700 dark:text-zinc-200 rounded-xl">
-                        {asset.category === 'Laptop' ? (
-                          <Laptop className="h-4 w-4 text-[#94cb3d]" />
-                        ) : asset.category === 'Mobile' ? (
-                          <Smartphone className="h-4 w-4 text-blue-500" />
-                        ) : (
-                          <HardDrive className="h-4 w-4 text-purple-500" />
-                        )}
-                      </div>
-                      <div>
-                        <p className="text-xs font-bold text-zinc-900 dark:text-zinc-50">{asset.name}</p>
-                        <p className="text-[10px] text-zinc-400 font-mono">
-                          {asset.assetCode} • S/N: {asset.serialNumber}
-                        </p>
-                      </div>
-                    </div>
-                  </td>
-
-                  <td className="px-4 py-3.5">
-                    <Badge variant="secondary" className="text-[10px]">
-                      {asset.category}
-                    </Badge>
-                  </td>
-
-                  <td className="px-4 py-3.5">
-                    {asset.assignedTo ? (
-                      <div>
-                        <p className="text-xs font-bold text-zinc-800 dark:text-zinc-200">{asset.assignedTo}</p>
-                        <p className="text-[10px] text-zinc-400">{asset.assignedDepartment}</p>
-                      </div>
-                    ) : (
-                      <span className="text-xs text-zinc-400 font-italic">Unassigned (In Stock)</span>
-                    )}
-                  </td>
-
-                  <td className="px-4 py-3.5">
-                    <span
-                      className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-[10px] font-bold ${asset.status === 'Assigned'
-                        ? 'bg-blue-500/15 text-blue-600 dark:text-blue-400 border border-blue-500/20'
-                        : asset.status === 'Available'
-                          ? 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20'
-                          : 'bg-amber-500/15 text-amber-600 dark:text-amber-400 border border-amber-500/20'
-                        }`}
-                    >
-                      {asset.status === 'Assigned' ? 'In Custody' : asset.status}
-                    </span>
-                  </td>
-
-                  <td className="px-4 py-3.5 text-xs font-extrabold text-zinc-900 dark:text-zinc-100">
-                    ₹{asset.value.toLocaleString('en-IN')}
-                  </td>
-
-                  <td className="px-4 py-3.5 text-xs font-mono text-zinc-500">
-                    {asset.warrantyExpiry}
-                  </td>
-
-                  <td className="px-4 py-3.5 text-right whitespace-nowrap space-x-1.5">
-                    <button
-                      onClick={() => setSelectedAsset(asset)}
-                      className="px-2.5 py-1.5 bg-zinc-100 dark:bg-zinc-800 text-zinc-700 dark:text-zinc-200  rounded-lg text-xs font-semibold transition-all inline-flex items-center gap-1 cursor-pointer"
-                    >
-                      <Eye className="h-3.5 w-3.5" /> Spec Card
-                    </button>
-
-                    {asset.status === 'Available' && (
-                      <button
-                        onClick={() => {
-                          setAssetToAllocate(asset);
-                          setAllocateAssetModal(true);
-                        }}
-                        className="px-2.5 py-1.5 bg-[#94cb3d] text-white hover:bg-[#82b632] rounded-lg text-xs font-semibold transition-all inline-flex items-center gap-1 cursor-pointer"
-                      >
-                        <UserCheck className="h-3.5 w-3.5" /> Allocate
-                      </button>
-                    )}
-
-                    {asset.status === 'Assigned' && (
-                      <button
-                        onClick={() => handleReturnAsset(asset)}
-                        className="px-2.5 py-1.5 bg-amber-500/10 text-amber-600 hover:bg-amber-500 hover:text-white rounded-lg text-xs font-semibold transition-all inline-flex items-center gap-1 cursor-pointer"
-                      >
-                        <RotateCcw className="h-3.5 w-3.5" /> Return
-                      </button>
-                    )}
+              {loading ? (
+                <tr>
+                  <td colSpan={7} className="px-4 py-10 text-center text-xs text-zinc-500">
+                    Loading assets...
                   </td>
                 </tr>
-              ))}
+              ) : filteredAssets.length === 0 ? (
+                <tr>
+                  <td colSpan={7} className="px-4 py-10 text-center text-xs text-zinc-500">
+                    No assets found.
+                  </td>
+                </tr>
+              ) : (
+                filteredAssets.map((asset) => (
+                  <tr key={asset.id} className="hover:bg-zinc-50/60 dark:hover:bg-zinc-800/40 transition-colors">
+                    <td className="px-4 py-3.5">
+                      <div className="flex items-center gap-3">
+                        <div className="p-2 bg-zinc-100 dark:bg-zinc-800 text-zinc-700 dark:text-zinc-200 rounded-xl">
+                          {asset.category === 'Laptop' ? (
+                            <Laptop className="h-4 w-4 text-[#94cb3d]" />
+                          ) : asset.category === 'Mobile' ? (
+                            <Smartphone className="h-4 w-4 text-blue-500" />
+                          ) : (
+                            <HardDrive className="h-4 w-4 text-purple-500" />
+                          )}
+                        </div>
+                        <div>
+                          <p className="text-xs font-bold text-zinc-900 dark:text-zinc-50">{asset.name}</p>
+                          <p className="text-[10px] text-zinc-400 font-mono">
+                            {asset.assetCode} • S/N: {asset.serialNumber}
+                          </p>
+                        </div>
+                      </div>
+                    </td>
+
+                    <td className="px-4 py-3.5">
+                      <Badge variant="secondary" className="text-[10px]">
+                        {asset.category}
+                      </Badge>
+                    </td>
+
+                    <td className="px-4 py-3.5">
+                      {asset.assignedTo ? (
+                        <div>
+                          <p className="text-xs font-bold text-zinc-800 dark:text-zinc-200">{asset.assignedTo}</p>
+                          <p className="text-[10px] text-zinc-400">{asset.assignedDepartment || 'N/A'}</p>
+                        </div>
+                      ) : (
+                        <span className="text-xs text-zinc-400 font-italic">Unassigned (In Stock)</span>
+                      )}
+                    </td>
+
+                    <td className="px-4 py-3.5">
+                      <span
+                        className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-[10px] font-bold ${asset.status === 'Assigned'
+                          ? 'bg-blue-500/15 text-blue-600 dark:text-blue-400 border border-blue-500/20'
+                          : asset.status === 'Available'
+                            ? 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20'
+                            : 'bg-amber-500/15 text-amber-600 dark:text-amber-400 border border-amber-500/20'
+                          }`}
+                      >
+                        {asset.status === 'Assigned' ? 'In Custody' : asset.status}
+                      </span>
+                    </td>
+
+                    <td className="px-4 py-3.5 text-xs font-extrabold text-zinc-900 dark:text-zinc-100">
+                      ₹{asset.value.toLocaleString('en-IN')}
+                    </td>
+
+                    <td className="px-4 py-3.5 text-xs font-mono text-zinc-500">
+                      {asset.warrantyExpiry || '-'}
+                    </td>
+
+                    <td className="px-4 py-3.5 text-right whitespace-nowrap space-x-1.5">
+                      <button
+                        onClick={() => setSelectedAsset(asset)}
+                        className="px-2.5 py-1.5 bg-zinc-100 dark:bg-zinc-800 text-zinc-700 dark:text-zinc-200 rounded-lg text-xs font-semibold transition-all inline-flex items-center gap-1 cursor-pointer"
+                      >
+                        <Eye className="h-3.5 w-3.5" /> Spec Card
+                      </button>
+
+                      {asset.status === 'Available' && (
+                        <button
+                          onClick={() => {
+                            setAssetToAllocate(asset);
+                            setAllocateAssetModal(true);
+                          }}
+                          className="px-2.5 py-1.5 bg-[#94cb3d] text-white hover:bg-[#82b632] rounded-lg text-xs font-semibold transition-all inline-flex items-center gap-1 cursor-pointer"
+                        >
+                          <UserCheck className="h-3.5 w-3.5" /> Allocate
+                        </button>
+                      )}
+
+                      {asset.status === 'Assigned' && (
+                        <button
+                          onClick={() => handleReturnAsset(asset)}
+                          className="px-2.5 py-1.5 bg-amber-500/10 text-amber-600 hover:bg-amber-500 hover:text-white rounded-lg text-xs font-semibold transition-all inline-flex items-center gap-1 cursor-pointer"
+                        >
+                          <RotateCcw className="h-3.5 w-3.5" /> Return
+                        </button>
+                      )}
+                    </td>
+                  </tr>
+                ))
+              )}
             </tbody>
           </table>
         </div>
@@ -567,7 +553,7 @@ export default function HRAssetsPage() {
             <div className="grid grid-cols-2 gap-3 text-xs">
               <div className="p-3 bg-zinc-50 dark:bg-zinc-800/40 rounded-xl space-y-1">
                 <span className="text-zinc-400 uppercase font-semibold text-[10px]">Serial Number</span>
-                <p className="font-bold font-mono text-zinc-800 dark:text-zinc-200">{selectedAsset.serialNumber}</p>
+                <p className="font-bold font-mono text-zinc-800 dark:text-zinc-200">{selectedAsset.serialNumber || '-'}</p>
               </div>
               <div className="p-3 bg-zinc-50 dark:bg-zinc-800/40 rounded-xl space-y-1">
                 <span className="text-zinc-400 uppercase font-semibold text-[10px]">Purchase Value</span>
@@ -575,11 +561,11 @@ export default function HRAssetsPage() {
               </div>
               <div className="p-3 bg-zinc-50 dark:bg-zinc-800/40 rounded-xl space-y-1">
                 <span className="text-zinc-400 uppercase font-semibold text-[10px]">Office Location</span>
-                <p className="font-semibold text-zinc-800 dark:text-zinc-200">{selectedAsset.location}</p>
+                <p className="font-semibold text-zinc-800 dark:text-zinc-200">{selectedAsset.location || '-'}</p>
               </div>
               <div className="p-3 bg-zinc-50 dark:bg-zinc-800/40 rounded-xl space-y-1">
                 <span className="text-zinc-400 uppercase font-semibold text-[10px]">Warranty Expiry</span>
-                <p className="font-semibold text-zinc-800 dark:text-zinc-200">{selectedAsset.warrantyExpiry}</p>
+                <p className="font-semibold text-zinc-800 dark:text-zinc-200">{selectedAsset.warrantyExpiry || '-'}</p>
               </div>
             </div>
 
@@ -587,8 +573,8 @@ export default function HRAssetsPage() {
               <div className="p-3.5 bg-blue-500/10 border border-blue-500/20 rounded-xl text-xs space-y-1">
                 <span className="font-bold text-blue-600 dark:text-blue-400">Custody Allocation Details:</span>
                 <p className="text-zinc-800 dark:text-zinc-200 font-medium">
-                  Assigned to <strong>{selectedAsset.assignedTo}</strong> ({selectedAsset.assignedDepartment}) on{' '}
-                  {selectedAsset.assignedDate}.
+                  Assigned to <strong>{selectedAsset.assignedTo}</strong> ({selectedAsset.assignedDepartment || 'N/A'}) on{' '}
+                  {selectedAsset.assignedDate || '-'}.
                 </p>
               </div>
             )}
@@ -619,15 +605,24 @@ export default function HRAssetsPage() {
               <div>
                 <label className="block font-semibold mb-1">Select Employee *</label>
                 <select
-                  value={targetEmployee}
-                  onChange={(e) => setTargetEmployee(e.target.value)}
+                  required
+                  value={targetEmployeeId}
+                  onChange={(e) => {
+                    setTargetEmployeeId(e.target.value);
+                    const emp = employees.find((item) => item.id === e.target.value);
+                    if (emp) setTargetDept(emp.department);
+                  }}
                   className="w-full px-3 py-2 rounded-xl border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-800"
                 >
-                  <option value="Kishan Kumar (CG-EMP-001)">Kishan Kumar (CG-EMP-001)</option>
-                  <option value="Sarah Johnson (CG-EMP-002)">Sarah Johnson (CG-EMP-002)</option>
-                  <option value="Amit Verma (CG-EMP-003)">Amit Verma (CG-EMP-003)</option>
-                  <option value="Priya Sharma (CG-EMP-004)">Priya Sharma (CG-EMP-004)</option>
-                  <option value="Vikram Malhotra (CG-EMP-005)">Vikram Malhotra (CG-EMP-005)</option>
+                  {employees.length === 0 ? (
+                    <option value="">No employees available</option>
+                  ) : (
+                    employees.map((emp) => (
+                      <option key={emp.id} value={emp.id}>
+                        {emp.name} {emp.employeeId ? `(${emp.employeeId})` : ''}
+                      </option>
+                    ))
+                  )}
                 </select>
               </div>
 
@@ -645,7 +640,7 @@ export default function HRAssetsPage() {
                 <Button type="button" variant="outline" size="sm" onClick={() => setAllocateAssetModal(false)}>
                   Cancel
                 </Button>
-                <Button type="submit" size="sm" className="bg-[#94cb3d] text-white">
+                <Button type="submit" size="sm" className="bg-[#94cb3d] text-white" disabled={!targetEmployeeId}>
                   Confirm Allocation
                 </Button>
               </div>
@@ -670,7 +665,7 @@ export default function HRAssetsPage() {
                 <label className="block font-semibold mb-1">Asset Name / Model *</label>
                 <Input
                   required
-                  placeholder="e.g. MacBook Pro 14 M3 Pro"
+                  placeholder="Enter asset name or model"
                   value={newName}
                   onChange={(e) => setNewName(e.target.value)}
                 />
@@ -680,7 +675,7 @@ export default function HRAssetsPage() {
                 <label className="block font-semibold mb-1">Category</label>
                 <select
                   value={newCategory}
-                  onChange={(e) => setNewCategory(e.target.value as any)}
+                  onChange={(e) => setNewCategory(e.target.value as HRAsset['category'])}
                   className="w-full px-3 py-2 rounded-xl border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-800"
                 >
                   <option value="Laptop">Laptop & Workstation</option>
@@ -691,11 +686,21 @@ export default function HRAssetsPage() {
               </div>
 
               <div>
-                <label className="block font-semibold mb-1">Serial Number</label>
+                <label className="block font-semibold mb-1">Serial Number *</label>
                 <Input
-                  placeholder="e.g. SN-88392019"
+                  required
+                  placeholder="Enter serial number"
                   value={newSerial}
                   onChange={(e) => setNewSerial(e.target.value)}
+                />
+              </div>
+
+              <div>
+                <label className="block font-semibold mb-1">Office Location</label>
+                <Input
+                  placeholder="Enter office location"
+                  value={newLocation}
+                  onChange={(e) => setNewLocation(e.target.value)}
                 />
               </div>
 
@@ -703,7 +708,7 @@ export default function HRAssetsPage() {
                 <label className="block font-semibold mb-1">Purchase Value (₹ INR)</label>
                 <Input
                   type="number"
-                  placeholder="e.g. 120000"
+                  placeholder="Enter purchase value"
                   value={newValue}
                   onChange={(e) => setNewValue(e.target.value)}
                 />

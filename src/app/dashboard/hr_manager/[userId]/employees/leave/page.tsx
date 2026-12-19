@@ -1,7 +1,8 @@
 'use client';
 
-import { useState } from 'react';
-import { Plus, FileText, Settings, Download, Users } from 'lucide-react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import { Plus, Download, Users } from 'lucide-react';
+import axiosInstance from '@/lib/axiosInstance';
 import LeaveSummaryWidgets from './components/LeaveSummaryWidgets';
 import LeaveFilters from './components/LeaveFilters';
 import LeaveRequestsTable from './components/LeaveRequestsTable';
@@ -22,176 +23,168 @@ export default function Page() {
   const [selectedLeaveRequest, setSelectedLeaveRequest] = useState<any>(null);
   const [isDetailsModalOpen, setIsDetailsModalOpen] = useState(false);
 
-  // Mock leave requests
-  const mockLeaveRequests = [
-    {
-      id: '1',
-      employeeName: 'John Doe',
-      employeeId: 'EMP001',
-      department: 'IT',
-      designation: 'Software Engineer',
-      leaveType: 'CL' as const,
-      startDate: '2024-05-25',
-      endDate: '2024-05-25',
-      duration: 1,
-      reason: 'Personal work',
-      hasDocument: false,
-      status: 'approved' as const,
-      approvedBy: 'Jane Smith',
-      actionDate: '2024-05-20',
-      leaveBalance: {
-        cl: { allowed: 12, used: 5, remaining: 7 },
-        pl: { allowed: 15, used: 8, remaining: 7 },
-        sl: { allowed: 6, used: 2, remaining: 4 },
-      },
-      approvalHistory: [
-        { action: 'approved', by: 'Jane Smith', date: '2024-05-20', comment: 'Approved as requested' },
-      ],
-    },
-    {
-      id: '2',
-      employeeName: 'Jane Smith',
-      employeeId: 'EMP002',
-      department: 'HR',
-      designation: 'HR Manager',
-      leaveType: 'PL' as const,
-      startDate: '2024-05-28',
-      endDate: '2024-05-30',
-      duration: 3,
-      reason: 'Family vacation',
-      hasDocument: true,
-      documentUrl: '#',
-      status: 'pending' as const,
-      leaveBalance: {
-        cl: { allowed: 12, used: 3, remaining: 9 },
-        pl: { allowed: 15, used: 5, remaining: 10 },
-        sl: { allowed: 6, used: 1, remaining: 5 },
-      },
-    },
-    {
-      id: '3',
-      employeeName: 'Mike Johnson',
-      employeeId: 'EMP003',
-      department: 'Real Estate',
-      designation: 'Sales Executive',
-      leaveType: 'SL' as const,
-      startDate: '2024-05-30',
-      endDate: '2024-05-30',
-      duration: 1,
-      reason: 'Medical appointment',
-      hasDocument: true,
-      documentUrl: '#',
-      status: 'approved' as const,
-      approvedBy: 'Sarah Williams',
-      actionDate: '2024-05-25',
-      leaveBalance: {
-        cl: { allowed: 12, used: 8, remaining: 4 },
-        pl: { allowed: 15, used: 10, remaining: 5 },
-        sl: { allowed: 6, used: 3, remaining: 3 },
-      },
-      approvalHistory: [
-        { action: 'approved', by: 'Sarah Williams', date: '2024-05-25' },
-      ],
-    },
-    {
-      id: '4',
-      employeeName: 'Sarah Williams',
-      employeeId: 'EMP004',
-      department: 'Finance',
-      designation: 'Accountant',
-      leaveType: 'Maternity' as const,
-      startDate: '2024-06-01',
-      endDate: '2024-08-31',
-      duration: 90,
-      reason: 'Maternity leave',
-      hasDocument: true,
-      documentUrl: '#',
-      status: 'approved' as const,
-      approvedBy: 'Tom Brown',
-      actionDate: '2024-05-15',
-      leaveBalance: {
-        cl: { allowed: 12, used: 2, remaining: 10 },
-        pl: { allowed: 15, used: 3, remaining: 12 },
-        sl: { allowed: 6, used: 1, remaining: 5 },
-      },
-      approvalHistory: [
-        { action: 'approved', by: 'Tom Brown', date: '2024-05-15', comment: 'Maternity leave approved per policy' },
-      ],
-    },
-    {
-      id: '5',
-      employeeName: 'Tom Brown',
-      employeeId: 'EMP005',
-      department: 'Hotels',
-      designation: 'Hotel Manager',
-      leaveType: 'LWP' as const,
-      startDate: '2024-06-05',
-      endDate: '2024-06-05',
-      duration: 1,
-      reason: 'Personal emergency',
-      hasDocument: false,
-      status: 'rejected' as const,
-      rejectedBy: 'Jane Smith',
-      actionDate: '2024-05-20',
-      leaveBalance: {
-        cl: { allowed: 12, used: 6, remaining: 6 },
-        pl: { allowed: 15, used: 7, remaining: 8 },
-        sl: { allowed: 6, used: 2, remaining: 4 },
-      },
-      approvalHistory: [
-        { action: 'rejected', by: 'Jane Smith', date: '2024-05-20', comment: 'Insufficient leave balance, please use paid leave' },
-      ],
-    },
-  ];
+  const [leaveRequests, setLeaveRequests] = useState<any[]>([]);
+  const [employeeBalances, setEmployeeBalances] = useState<any[]>([]);
+  const [employees, setEmployees] = useState<Array<{ id: string; name: string; employeeId: string }>>([]);
 
-  // Mock employee balances
-  const mockEmployeeBalances = [
-    {
-      id: '1',
-      name: 'John Doe',
-      employeeId: 'EMP001',
-      department: 'IT',
-      cl: { allowed: 12, used: 5, remaining: 7, carryForward: 2 },
-      pl: { allowed: 15, used: 8, remaining: 7, monthlyAccrual: 1.25 },
-      sl: { allowed: 6, used: 2, remaining: 4 },
-    },
-    {
-      id: '2',
-      name: 'Jane Smith',
-      employeeId: 'EMP002',
-      department: 'HR',
-      cl: { allowed: 12, used: 3, remaining: 9 },
-      pl: { allowed: 15, used: 5, remaining: 10, monthlyAccrual: 1.25 },
-      sl: { allowed: 6, used: 1, remaining: 5 },
-    },
-    {
-      id: '3',
-      name: 'Mike Johnson',
-      employeeId: 'EMP003',
-      department: 'Real Estate',
-      cl: { allowed: 12, used: 8, remaining: 4 },
-      pl: { allowed: 15, used: 10, remaining: 5, monthlyAccrual: 1.25 },
-      sl: { allowed: 6, used: 3, remaining: 3 },
-    },
-    {
-      id: '4',
-      name: 'Sarah Williams',
-      employeeId: 'EMP004',
-      department: 'Finance',
-      cl: { allowed: 12, used: 2, remaining: 10 },
-      pl: { allowed: 15, used: 3, remaining: 12, monthlyAccrual: 1.25 },
-      sl: { allowed: 6, used: 1, remaining: 5 },
-    },
-  ];
+  const loadData = useCallback(async () => {
+    try {
+      const [leavesRes, balancesRes, usersRes] = await Promise.allSettled([
+        axiosInstance.get('/leaves'),
+        axiosInstance.get('/leaves/balances'),
+        axiosInstance.get('/users', { params: { limit: 100 } }),
+      ]);
 
-  // Mock employees for dropdown
-  const mockEmployees = [
-    { id: '1', name: 'John Doe', employeeId: 'EMP001' },
-    { id: '2', name: 'Jane Smith', employeeId: 'EMP002' },
-    { id: '3', name: 'Mike Johnson', employeeId: 'EMP003' },
-    { id: '4', name: 'Sarah Williams', employeeId: 'EMP004' },
-    { id: '5', name: 'Tom Brown', employeeId: 'EMP005' },
-  ];
+      const usersRaw =
+        usersRes.status === 'fulfilled'
+          ? usersRes.value.data?.data?.users ||
+            usersRes.value.data?.data?.items ||
+            (Array.isArray(usersRes.value.data?.data) ? usersRes.value.data.data : [])
+          : [];
+
+      const userById: Record<string, any> = {};
+      const empChoices = usersRaw.map((u: any) => {
+        const id = String(u._id || u.id);
+        const name = `${u.firstName || ''} ${u.lastName || ''}`.trim() || u.name || u.email || 'Employee';
+        userById[id] = { ...u, fullName: name };
+        return { id, name, employeeId: u.employeeId || id.slice(-6).toUpperCase() };
+      });
+      setEmployees(empChoices);
+
+      const leavesRaw =
+        leavesRes.status === 'fulfilled'
+          ? leavesRes.value.data?.data?.leaves ||
+            leavesRes.value.data?.data?.items ||
+            (Array.isArray(leavesRes.value.data?.data) ? leavesRes.value.data.data : [])
+          : [];
+
+      setLeaveRequests(
+        leavesRaw.map((l: any) => {
+          const empObj = typeof l.employeeId === 'object' && l.employeeId ? l.employeeId : userById[String(l.employeeId)] || {};
+          const empName =
+            empObj.fullName ||
+            `${empObj.firstName || ''} ${empObj.lastName || ''}`.trim() ||
+            l.employeeName ||
+            'Employee';
+          const rawType = String(l.leaveType || 'CL').toLowerCase();
+          const mappedType = rawType.includes('privilege')
+            ? 'PL'
+            : rawType.includes('sick')
+            ? 'SL'
+            : rawType.includes('maternity')
+            ? 'Maternity'
+            : rawType.includes('lwp') || rawType.includes('unpaid')
+            ? 'LWP'
+            : 'CL';
+          const rawStatus = String(l.status || 'pending').toLowerCase();
+          const mappedStatus =
+            rawStatus === 'approved' ? 'approved' : rawStatus === 'rejected' ? 'rejected' : 'pending';
+          const startDate = l.fromDate ? new Date(l.fromDate).toISOString().split('T')[0] : '';
+          const endDate = l.toDate ? new Date(l.toDate).toISOString().split('T')[0] : startDate;
+          const days =
+            l.totalDays ||
+            l.days ||
+            (startDate && endDate
+              ? Math.max(1, Math.round((new Date(endDate).getTime() - new Date(startDate).getTime()) / 86400000) + 1)
+              : 1);
+
+          return {
+            id: String(l._id || l.id),
+            employeeName: empName,
+            employeeId: empObj.employeeId || String(l.employeeId?._id || l.employeeId || ''),
+            department: empObj.department || l.department || 'General',
+            designation: empObj.designation || empObj.role || 'Staff',
+            leaveType: mappedType,
+            startDate,
+            endDate,
+            duration: days,
+            reason: l.reason || '',
+            hasDocument: Boolean(l.attachment || l.documentUrl),
+            documentUrl: l.attachment || l.documentUrl,
+            status: mappedStatus,
+            approvedBy: l.approvedBy?.name || l.approvedByName,
+            actionDate: l.updatedAt ? new Date(l.updatedAt).toISOString().split('T')[0] : undefined,
+          };
+        })
+      );
+
+      const balancesRaw =
+        balancesRes.status === 'fulfilled'
+          ? balancesRes.value.data?.data?.balances ||
+            (Array.isArray(balancesRes.value.data?.data) ? balancesRes.value.data.data : [])
+          : [];
+
+      setEmployeeBalances(
+        balancesRaw.map((b: any, idx: number) => {
+          const empObj = typeof b.employeeId === 'object' && b.employeeId ? b.employeeId : userById[String(b.employeeId || b.userId)] || {};
+          const clAllowed = Number(b.casualLeave?.total ?? b.clTotal ?? 0);
+          const clUsed = Number(b.casualLeave?.used ?? b.clUsed ?? 0);
+          const plAllowed = Number(b.privilegeLeave?.total ?? b.plTotal ?? 0);
+          const plUsed = Number(b.privilegeLeave?.used ?? b.plUsed ?? 0);
+          const slAllowed = Number(b.sickLeave?.total ?? b.slTotal ?? 0);
+          const slUsed = Number(b.sickLeave?.used ?? b.slUsed ?? 0);
+          return {
+            id: String(b._id || b.id || idx),
+            name:
+              empObj.fullName ||
+              `${empObj.firstName || ''} ${empObj.lastName || ''}`.trim() ||
+              b.employeeName ||
+              'Employee',
+            employeeId: empObj.employeeId || '—',
+            department: empObj.department || 'General',
+            cl: { allowed: clAllowed, used: clUsed, remaining: Math.max(0, clAllowed - clUsed) },
+            pl: { allowed: plAllowed, used: plUsed, remaining: Math.max(0, plAllowed - plUsed), monthlyAccrual: 1.25 },
+            sl: { allowed: slAllowed, used: slUsed, remaining: Math.max(0, slAllowed - slUsed) },
+          };
+        })
+      );
+    } catch (err) {
+      console.error('Error loading employee leave management data:', err);
+      setLeaveRequests([]);
+      setEmployeeBalances([]);
+    }
+  }, []);
+
+  useEffect(() => {
+    loadData();
+  }, [loadData]);
+
+  const filteredRequests = useMemo(() => {
+    const q = searchTerm.trim().toLowerCase();
+    return leaveRequests.filter((r) => {
+      if (q && !r.employeeName.toLowerCase().includes(q) && !r.employeeId.toLowerCase().includes(q)) return false;
+      if (leaveType && r.leaveType !== leaveType) return false;
+      if (department && r.department.toLowerCase() !== department.toLowerCase()) return false;
+      if (designation && !r.designation.toLowerCase().includes(designation.toLowerCase())) return false;
+      if (status && r.status !== status) return false;
+      return true;
+    });
+  }, [leaveRequests, searchTerm, leaveType, department, designation, status]);
+
+  const summary = useMemo(() => {
+    const today = new Date();
+    today.setHours(0, 0, 0, 0);
+    const inSevenDays = new Date(today);
+    inSevenDays.setDate(today.getDate() + 7);
+    let todayOnLeave = 0;
+    let upcoming = 0;
+    leaveRequests.forEach((r) => {
+      if (r.status === 'approved' && r.startDate && r.endDate) {
+        const s = new Date(r.startDate);
+        const e = new Date(r.endDate);
+        if (s <= today && e >= today) todayOnLeave += 1;
+        else if (s > today && s <= inSevenDays) upcoming += 1;
+      }
+    });
+    return {
+      total: leaveRequests.length,
+      pending: leaveRequests.filter((r) => r.status === 'pending').length,
+      approved: leaveRequests.filter((r) => r.status === 'approved').length,
+      rejected: leaveRequests.filter((r) => r.status === 'rejected').length,
+      todayOnLeave,
+      upcoming,
+    };
+  }, [leaveRequests]);
 
   const handleClearFilters = () => {
     setSearchTerm('');
@@ -204,48 +197,84 @@ export default function Page() {
   };
 
   const handleView = (id: string) => {
-    const request = mockLeaveRequests.find(r => r.id === id);
+    const request = leaveRequests.find((r) => r.id === id);
     if (request) {
       setSelectedLeaveRequest(request);
       setIsDetailsModalOpen(true);
     }
   };
 
-  const handleEdit = (id: string) => {
-    alert(`Edit leave request ${id}`);
-  };
-
-  const handleApprove = (id: string) => {
-    alert(`Approve leave request ${id}`);
-  };
-
-  const handleReject = (id: string, reason: string) => {
-    alert(`Reject leave request ${id}. Reason: ${reason}`);
-  };
-
-  const handleDelete = (id: string) => {
-    if (confirm('Are you sure you want to delete this leave request?')) {
-      alert(`Leave request ${id} deleted`);
+  const handleApprove = async (id: string) => {
+    try {
+      await axiosInstance.put(`/leaves/${id}/approve`, { managerNotes: 'Approved by HR' });
+      await loadData();
+    } catch (err) {
+      console.error('Failed to approve leave:', err);
     }
   };
 
-  const handleAddEntrySubmit = (data: any) => {
-    console.log('Add leave entry:', data);
-    alert('Leave entry submitted successfully');
-    setIsAddEntryOpen(false);
+  const handleReject = async (id: string, reason: string) => {
+    try {
+      await axiosInstance.put(`/leaves/${id}/reject`, { rejectionReason: reason || 'Rejected by HR' });
+      await loadData();
+    } catch (err) {
+      console.error('Failed to reject leave:', err);
+    }
+  };
+
+  const handleDelete = async (id: string) => {
+    if (!confirm('Are you sure you want to cancel this leave request?')) return;
+    try {
+      await axiosInstance.post(`/leaves/${id}/cancel`);
+      await loadData();
+    } catch (err) {
+      console.error('Failed to cancel leave:', err);
+    }
+  };
+
+  const handleAddEntrySubmit = async (data: any) => {
+    try {
+      const ltMap: Record<string, string> = {
+        CL: 'Casual Leave',
+        PL: 'Privilege Leave',
+        SL: 'Sick Leave',
+      };
+      await axiosInstance.post('/leaves', {
+        employeeId: data.employeeId,
+        leaveType: ltMap[data.leaveType] || 'Casual Leave',
+        fromDate: data.startDate || data.fromDate,
+        toDate: data.endDate || data.toDate || data.startDate,
+        reason: data.reason || 'Added by HR',
+      });
+      await loadData();
+    } catch (err) {
+      console.error('Failed to add leave entry:', err);
+    } finally {
+      setIsAddEntryOpen(false);
+    }
   };
 
   const handleExportReport = () => {
-    alert('Exporting leave report...');
-  };
-
-  const handleUpdatePolicy = () => {
-    alert('Opening leave policy settings...');
+    const headers = ['Employee', 'Employee ID', 'Department', 'Leave Type', 'Start Date', 'End Date', 'Days', 'Status'];
+    const csv = [
+      headers.join(','),
+      ...filteredRequests.map((r) =>
+        [r.employeeName, r.employeeId, r.department, r.leaveType, r.startDate, r.endDate, r.duration, r.status]
+          .map((v) => `"${String(v || '').replace(/"/g, '""')}"`)
+          .join(',')
+      ),
+    ].join('\n');
+    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = 'employee-leave-management.csv';
+    a.click();
+    URL.revokeObjectURL(url);
   };
 
   return (
     <div className="space-y-6">
-      {/* Page Header */}
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
         <div>
           <h1 className="text-2xl font-bold text-zinc-900 dark:text-zinc-100">Employee Leave Management</h1>
@@ -258,13 +287,6 @@ export default function Page() {
           >
             <Users className="h-4 w-4" />
             View Balances
-          </button>
-          <button
-            onClick={handleUpdatePolicy}
-            className="flex items-center gap-2 px-4 py-2 border border-zinc-300 dark:border-zinc-700 rounded-lg text-sm text-zinc-700 dark:text-zinc-300 hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-colors"
-          >
-            <Settings className="h-4 w-4" />
-            Update Policy
           </button>
           <button
             onClick={handleExportReport}
@@ -283,11 +305,9 @@ export default function Page() {
         </div>
       </div>
 
-      {/* Leave Summary Widgets */}
-      <LeaveSummaryWidgets />
+      <LeaveSummaryWidgets {...summary} />
 
       <div className="space-y-6">
-        {/* Filters */}
         <div className="bg-white dark:bg-zinc-900 rounded-xl border border-zinc-200 dark:border-zinc-800 p-4">
           <LeaveFilters
             searchTerm={searchTerm}
@@ -308,12 +328,11 @@ export default function Page() {
           />
         </div>
 
-        {/* Leave Requests Table */}
         <div className="bg-white dark:bg-zinc-900 rounded-xl border border-zinc-200 dark:border-zinc-800 p-4">
           <LeaveRequestsTable
-            leaveRequests={mockLeaveRequests}
+            leaveRequests={filteredRequests}
             onView={handleView}
-            onEdit={handleEdit}
+            onEdit={() => {}}
             onApprove={handleApprove}
             onReject={handleReject}
             onDelete={handleDelete}
@@ -321,30 +340,27 @@ export default function Page() {
         </div>
       </div>
 
-      {/* Add Leave Entry Modal */}
       <AddLeaveEntryModal
         isOpen={isAddEntryOpen}
         onClose={() => setIsAddEntryOpen(false)}
         onSubmit={handleAddEntrySubmit}
-        employees={mockEmployees}
+        employees={employees}
       />
 
-      {/* Leave Request Details Modal */}
       <LeaveRequestDetailsModal
         leaveRequest={selectedLeaveRequest}
         isOpen={isDetailsModalOpen}
         onClose={() => { setIsDetailsModalOpen(false); setSelectedLeaveRequest(null); }}
         onApprove={handleApprove}
         onReject={handleReject}
-        onEdit={handleEdit}
+        onEdit={() => {}}
         onDelete={handleDelete}
       />
 
-      {/* Employee Leave Balance Panel */}
       <EmployeeLeaveBalancePanel
         isOpen={isBalancePanelOpen}
         onClose={() => setIsBalancePanelOpen(false)}
-        employeeBalances={mockEmployeeBalances}
+        employeeBalances={employeeBalances}
       />
     </div>
   );

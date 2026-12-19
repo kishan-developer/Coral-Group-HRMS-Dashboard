@@ -80,7 +80,7 @@ export default function OverviewHeader({
               </div>
               <span className="inline-flex items-center gap-1.5 text-xs font-medium text-emerald-400 bg-emerald-500/10 px-2.5 py-0.5 rounded-full border border-emerald-500/20">
                 <span className="w-2 h-2 rounded-full bg-emerald-400 animate-ping" />
-                Workforce Health: 98% Optimal
+                Live Telemetry Active
               </span>
             </div>
             <h1 className="text-2xl md:text-3xl font-extrabold tracking-tight text-white">

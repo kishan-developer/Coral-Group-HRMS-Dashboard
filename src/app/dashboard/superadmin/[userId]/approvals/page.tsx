@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useCallback } from 'react';
 import { useParams } from 'next/navigation';
 import {
   ClipboardCheck,
@@ -14,26 +14,25 @@ import {
   Check,
   X,
   Filter,
-  ShieldCheck,
   Search,
   UserCheck,
   Eye,
-  MessageSquare,
   AlertTriangle,
   RefreshCw,
-  Zap,
   Info,
 } from 'lucide-react';
-import { Card, CardHeader, CardTitle, CardDescription, CardContent } from '@/components/ui/card';
+import { Card, CardContent } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import { getToken } from '@/lib/auth';
+import axiosInstance from '@/lib/axiosInstance';
 
 export type ApprovalCategory = 'all' | 'leave' | 'attendance' | 'overtime' | 'expense' | 'loan' | 'asset' | 'document';
 
 export interface ApprovalItem {
   id: string;
+  rawId: string;
+  sourceType: 'leave' | 'regularization' | 'overtime' | 'reimbursement' | 'loan';
   category: ApprovalCategory;
   categoryLabel: string;
   employeeName: string;
@@ -45,20 +44,32 @@ export interface ApprovalItem {
   requestDate: string;
   status: 'Pending' | 'Approved' | 'Rejected';
   rejectionReason?: string;
-  avatarEmoji?: string;
-  rawLeaveId?: string;
+}
+
+function normalizeStatus(status: unknown): 'Pending' | 'Approved' | 'Rejected' {
+  const s = String(status || '').toLowerCase();
+  if (s === 'approved' || s === 'paid' || s === 'active') return 'Approved';
+  if (s === 'rejected' || s === 'cancelled' || s === 'declined') return 'Rejected';
+  return 'Pending';
+}
+
+function formatEmployeeName(emp: any): string {
+  if (!emp) return 'Employee';
+  if (typeof emp === 'string') return emp;
+  const full = `${emp.firstName || ''} ${emp.lastName || ''}`.trim();
+  return full || emp.name || emp.email || 'Employee';
 }
 
 export default function UnifiedApprovalsPage() {
   const params = useParams();
   const userId = params.userId as string;
-  const BACKEND_URL = (process.env.NEXT_PUBLIC_API_URL || '').replace(/\/api\/v1\/?$/, '');
 
   const [activeCategory, setActiveCategory] = useState<ApprovalCategory>('all');
   const [searchTerm, setSearchTerm] = useState('');
   const [statusFilter, setStatusFilter] = useState<'All' | 'Pending' | 'Approved' | 'Rejected'>('Pending');
   const [toast, setToast] = useState<{ message: string; type: 'success' | 'error' | 'info' } | null>(null);
-  const [loading, setLoading] = useState(false);
+  const [loading, setLoading] = useState(true);
+  const [approvals, setApprovals] = useState<ApprovalItem[]>([]);
 
   // Modal States
   const [viewingItem, setViewingItem] = useState<ApprovalItem | null>(null);
@@ -71,150 +82,177 @@ export default function UnifiedApprovalsPage() {
     setTimeout(() => setToast(null), 3500);
   };
 
-  const [approvals, setApprovals] = useState<ApprovalItem[]>([
-    {
-      id: 'app-101',
-      category: 'leave',
-      categoryLabel: 'Casual Leave (CL)',
-      employeeName: 'Rahul Sharma',
-      employeeId: 'EMP-1002',
-      department: 'Engineering',
-      requestTitle: 'Casual Leave Request',
-      details: '2 Days (25 Aug - 26 Aug) for personal family work',
-      amountOrDays: '2 Days CL',
-      requestDate: '2026-08-22',
-      status: 'Pending',
-    },
-    {
-      id: 'app-102',
-      category: 'expense',
-      categoryLabel: 'Travel Expense Claim',
-      employeeName: 'Priya Patel',
-      employeeId: 'EMP-1005',
-      department: 'Sales & Marketing',
-      requestTitle: 'Client Visit Fuel & Hotel Reimbursement',
-      details: 'Mumbai Sales Pitch travel receipts uploaded',
-      amountOrDays: '₹8,500',
-      requestDate: '2026-08-21',
-      status: 'Pending',
-    },
-    {
-      id: 'app-103',
-      category: 'attendance',
-      categoryLabel: 'Attendance Regularization',
-      employeeName: 'Amit Verma',
-      employeeId: 'EMP-1009',
-      department: 'Operations',
-      requestTitle: 'Missed Check-In Correction',
-      details: 'Biometric server timeout on 20 Aug at 09:15 AM',
-      amountOrDays: '09:15 AM Punch',
-      requestDate: '2026-08-20',
-      status: 'Pending',
-    },
-    {
-      id: 'app-104',
-      category: 'loan',
-      categoryLabel: 'Salary Advance',
-      employeeName: 'Sneha Reddy',
-      employeeId: 'EMP-1012',
-      department: 'Human Resources',
-      requestTitle: 'Emergency Medical Advance',
-      details: 'Medical emergency advance with 2-month payroll EMI deduction',
-      amountOrDays: '₹25,000',
-      requestDate: '2026-08-19',
-      status: 'Pending',
-    },
-    {
-      id: 'app-105',
-      category: 'asset',
-      categoryLabel: 'Hardware Allocation',
-      employeeName: 'Vikram Malhotra',
-      employeeId: 'EMP-1018',
-      department: 'IT Infrastructure',
-      requestTitle: 'MacBook Pro M3 Hardware Request',
-      details: 'Development machine upgrade for Senior Lead',
-      amountOrDays: 'MacBook Pro M3',
-      requestDate: '2026-08-18',
-      status: 'Pending',
-    },
-    {
-      id: 'app-106',
-      category: 'overtime',
-      categoryLabel: 'Weekend Overtime',
-      employeeName: 'Kavita Singh',
-      employeeId: 'EMP-1022',
-      department: 'Support & Success',
-      requestTitle: 'Weekend Migration Deployment OT',
-      details: '6 Hours Overtime on Sunday server deployment',
-      amountOrDays: '6 Hrs OT',
-      requestDate: '2026-08-17',
-      status: 'Approved',
-    },
-  ]);
-
-  // Fetch Live Approvals from Backend API
-  const fetchBackendApprovals = async () => {
+  // Fetch Live Approvals from Backend APIs
+  const fetchBackendApprovals = useCallback(async () => {
     setLoading(true);
     try {
-      const token = getToken();
-      const res = await fetch(`${BACKEND_URL}/api/v1/leaves/approvals`, {
-        headers: { Authorization: `Bearer ${token}` },
-      });
-      const data = await res.json();
-      if (data.success && Array.isArray(data.data) && data.data.length > 0) {
-        const liveItems: ApprovalItem[] = data.data.map((l: any) => ({
-          id: l._id || l.id,
-          rawLeaveId: l._id,
-          category: 'leave',
-          categoryLabel: l.leaveType || 'Leave Request',
-          employeeName: l.employeeId?.firstName ? `${l.employeeId.firstName} ${l.employeeId.lastName}` : l.employeeId || 'Employee',
-          employeeId: l.employeeId?.employeeId || l.employeeId || 'EMP-100',
-          department: l.employeeId?.department || 'Department',
-          requestTitle: `${l.leaveType || 'Leave'} Request (${l.totalDays || 1} Days)`,
-          details: l.reason || 'Leave application requested',
-          amountOrDays: `${l.totalDays || 1} Days`,
-          requestDate: l.createdAt ? new Date(l.createdAt).toISOString().split('T')[0] : '2026-08-27',
-          status: l.status || 'Pending',
-          rejectionReason: l.rejectionReason || l.managerNotes,
-        }));
-        setApprovals(liveItems);
+      const [leavesRes, regRes, otRes, reimbRes, loansRes] = await Promise.allSettled([
+        axiosInstance.get('/leaves/approvals'),
+        axiosInstance.get('/regularization'),
+        axiosInstance.get('/overtime'),
+        axiosInstance.get('/reimbursements'),
+        axiosInstance.get('/loans'),
+      ]);
+
+      const combined: ApprovalItem[] = [];
+
+      if (leavesRes.status === 'fulfilled') {
+        const list = Array.isArray(leavesRes.value.data?.data) ? leavesRes.value.data.data : [];
+        list.forEach((l: any) => {
+          const id = String(l._id || l.id);
+          combined.push({
+            id: `leave-${id}`,
+            rawId: id,
+            sourceType: 'leave',
+            category: 'leave',
+            categoryLabel: l.leaveType || 'Leave Request',
+            employeeName: formatEmployeeName(l.employeeId),
+            employeeId: l.employeeId?.employeeId || (typeof l.employeeId === 'string' ? l.employeeId : '—'),
+            department: l.employeeId?.department || '—',
+            requestTitle: `${l.leaveType || 'Leave'} Request (${l.totalDays || 1} Days)`,
+            details: l.reason || 'Leave application requested',
+            amountOrDays: `${l.totalDays || 1} Days`,
+            requestDate: l.createdAt ? new Date(l.createdAt).toISOString().split('T')[0] : '—',
+            status: normalizeStatus(l.status),
+            rejectionReason: l.rejectionReason || l.managerNotes,
+          });
+        });
       }
+
+      if (regRes.status === 'fulfilled') {
+        const list = Array.isArray(regRes.value.data?.data) ? regRes.value.data.data : [];
+        list.forEach((r: any) => {
+          const id = String(r._id || r.id);
+          combined.push({
+            id: `reg-${id}`,
+            rawId: id,
+            sourceType: 'regularization',
+            category: 'attendance',
+            categoryLabel: r.issueType || 'Attendance Regularization',
+            employeeName: formatEmployeeName(r.employeeId),
+            employeeId: r.employeeId?.employeeId || (typeof r.employeeId === 'string' ? r.employeeId : '—'),
+            department: r.employeeId?.department || '—',
+            requestTitle: `${r.issueType || 'Regularization'} (${r.punchType || 'Punch'})`,
+            details: r.reason || 'Attendance correction request',
+            amountOrDays: r.requestedTime || '—',
+            requestDate: (r.date || r.createdAt) ? new Date(r.date || r.createdAt).toISOString().split('T')[0] : '—',
+            status: normalizeStatus(r.status),
+            rejectionReason: r.rejectionReason,
+          });
+        });
+      }
+
+      if (otRes.status === 'fulfilled') {
+        const list = Array.isArray(otRes.value.data?.data) ? otRes.value.data.data : [];
+        list.forEach((o: any) => {
+          const id = String(o._id || o.id);
+          combined.push({
+            id: `ot-${id}`,
+            rawId: id,
+            sourceType: 'overtime',
+            category: 'overtime',
+            categoryLabel: `${o.otType || 'Overtime'} OT`,
+            employeeName: formatEmployeeName(o.employeeId),
+            employeeId: o.employeeId?.employeeId || (typeof o.employeeId === 'string' ? o.employeeId : '—'),
+            department: o.employeeId?.department || '—',
+            requestTitle: `${o.otType || 'Overtime'} Request`,
+            details: o.reason || `Actual: ${o.actualHours ?? 0}h, Allowed: ${o.allowedHours ?? 0}h`,
+            amountOrDays: `${o.overtimeHours ?? 0} Hrs`,
+            requestDate: (o.date || o.createdAt) ? new Date(o.date || o.createdAt).toISOString().split('T')[0] : '—',
+            status: normalizeStatus(o.status),
+            rejectionReason: o.rejectionReason,
+          });
+        });
+      }
+
+      if (reimbRes.status === 'fulfilled') {
+        const list = Array.isArray(reimbRes.value.data?.data) ? reimbRes.value.data.data : [];
+        list.forEach((e: any) => {
+          const id = String(e._id || e.id);
+          combined.push({
+            id: `reimb-${id}`,
+            rawId: id,
+            sourceType: 'reimbursement',
+            category: 'expense',
+            categoryLabel: e.claimType || 'Expense Claim',
+            employeeName: formatEmployeeName(e.employeeId),
+            employeeId: e.employeeId?.employeeId || (typeof e.employeeId === 'string' ? e.employeeId : '—'),
+            department: e.employeeId?.department || '—',
+            requestTitle: `${e.claimType || 'Reimbursement'} Claim`,
+            details: e.description || e.remarks || 'Reimbursement claim submitted',
+            amountOrDays: `₹${Number(e.amountClaimed || 0).toLocaleString('en-IN')}`,
+            requestDate: (e.claimDate || e.createdAt) ? new Date(e.claimDate || e.createdAt).toISOString().split('T')[0] : '—',
+            status: normalizeStatus(e.status),
+            rejectionReason: e.rejectionReason,
+          });
+        });
+      }
+
+      if (loansRes.status === 'fulfilled') {
+        const list = Array.isArray(loansRes.value.data?.data) ? loansRes.value.data.data : [];
+        list.forEach((ln: any) => {
+          const id = String(ln._id || ln.id);
+          combined.push({
+            id: `loan-${id}`,
+            rawId: id,
+            sourceType: 'loan',
+            category: 'loan',
+            categoryLabel: `${ln.loanType || 'Loan'} Request`,
+            employeeName: formatEmployeeName(ln.employeeId),
+            employeeId: ln.employeeId?.employeeId || (typeof ln.employeeId === 'string' ? ln.employeeId : '—'),
+            department: ln.employeeId?.department || '—',
+            requestTitle: `${ln.loanType || 'Salary'} Loan (${ln.tenureMonths || 0} Months)`,
+            details: ln.purpose || ln.reason || 'Loan application submitted',
+            amountOrDays: `₹${Number(ln.amount || 0).toLocaleString('en-IN')}`,
+            requestDate: ln.createdAt ? new Date(ln.createdAt).toISOString().split('T')[0] : '—',
+            status: normalizeStatus(ln.status),
+            rejectionReason: ln.rejectionReason,
+          });
+        });
+      }
+
+      setApprovals(combined);
     } catch (err) {
-      console.log('Using local fallback approvals state');
+      console.error('Error fetching approvals:', err);
+      setApprovals([]);
     } finally {
       setLoading(false);
     }
-  };
+  }, []);
 
   useEffect(() => {
     fetchBackendApprovals();
-  }, [BACKEND_URL]);
+  }, [fetchBackendApprovals]);
 
   // Handle Approval Action
   const handleApprove = async (item: ApprovalItem) => {
     setIsSubmitting(true);
     try {
-      const token = getToken();
-      if (item.rawLeaveId) {
-        await fetch(`${BACKEND_URL}/api/v1/leaves/${item.rawLeaveId}/approve`, {
-          method: 'PUT',
-          headers: {
-            'Content-Type': 'application/json',
-            Authorization: `Bearer ${token}`,
-          },
-          body: JSON.stringify({ approvedBy: userId, managerNotes: 'Approved by SuperAdmin' }),
-        });
+      const payload = { approvedBy: userId, managerNotes: 'Approved by SuperAdmin' };
+      if (item.sourceType === 'leave') {
+        await axiosInstance.put(`/leaves/${item.rawId}/approve`, payload);
+      } else if (item.sourceType === 'regularization') {
+        await axiosInstance.post(`/regularization/${item.rawId}/approve`, payload);
+      } else if (item.sourceType === 'overtime') {
+        await axiosInstance.post(`/overtime/${item.rawId}/approve`, payload);
+      } else if (item.sourceType === 'reimbursement') {
+        await axiosInstance.post(`/reimbursements/${item.rawId}/approve`, payload);
+      } else if (item.sourceType === 'loan') {
+        await axiosInstance.post(`/loans/${item.rawId}/approve`, payload);
       }
 
       setApprovals((prev) =>
         prev.map((i) => (i.id === item.id ? { ...i, status: 'Approved' } : i))
       );
       showToast(`Request for ${item.employeeName} Approved successfully!`, 'success');
-    } catch (error) {
-      setApprovals((prev) =>
-        prev.map((i) => (i.id === item.id ? { ...i, status: 'Approved' } : i))
+    } catch (error: any) {
+      console.error('Error approving request:', error);
+      showToast(
+        error?.response?.data?.message ||
+          error?.response?.data?.error?.message ||
+          `Failed to approve request for ${item.employeeName}`,
+        'error'
       );
-      showToast(`Request for ${item.employeeName} Approved successfully!`, 'success');
     } finally {
       setIsSubmitting(false);
       if (viewingItem?.id === item.id) setViewingItem(null);
@@ -234,20 +272,22 @@ export default function UnifiedApprovalsPage() {
     const targetItem = rejectingItem;
 
     try {
-      const token = getToken();
-      if (targetItem.rawLeaveId) {
-        await fetch(`${BACKEND_URL}/api/v1/leaves/${targetItem.rawLeaveId}/reject`, {
-          method: 'PUT',
-          headers: {
-            'Content-Type': 'application/json',
-            Authorization: `Bearer ${token}`,
-          },
-          body: JSON.stringify({
-            approvedBy: userId,
-            rejectionReason: rejectionReasonText.trim() || undefined,
-            managerNotes: rejectionReasonText.trim() || 'Rejected by SuperAdmin',
-          }),
-        });
+      const payload = {
+        approvedBy: userId,
+        rejectionReason: rejectionReasonText.trim() || undefined,
+        managerNotes: rejectionReasonText.trim() || 'Rejected by SuperAdmin',
+      };
+
+      if (targetItem.sourceType === 'leave') {
+        await axiosInstance.put(`/leaves/${targetItem.rawId}/reject`, payload);
+      } else if (targetItem.sourceType === 'regularization') {
+        await axiosInstance.post(`/regularization/${targetItem.rawId}/reject`, payload);
+      } else if (targetItem.sourceType === 'overtime') {
+        await axiosInstance.post(`/overtime/${targetItem.rawId}/reject`, payload);
+      } else if (targetItem.sourceType === 'reimbursement') {
+        await axiosInstance.post(`/reimbursements/${targetItem.rawId}/reject`, payload);
+      } else if (targetItem.sourceType === 'loan') {
+        await axiosInstance.post(`/loans/${targetItem.rawId}/reject`, payload);
       }
 
       setApprovals((prev) =>
@@ -259,18 +299,14 @@ export default function UnifiedApprovalsPage() {
       );
       showToast(
         `Request for ${targetItem.employeeName} Rejected${rejectionReasonText.trim() ? ' with reason' : ''}.`,
-        'error'
+        'info'
       );
-    } catch (error) {
-      setApprovals((prev) =>
-        prev.map((i) =>
-          i.id === targetItem.id
-            ? { ...i, status: 'Rejected', rejectionReason: rejectionReasonText.trim() || 'No specific reason provided' }
-            : i
-        )
-      );
+    } catch (error: any) {
+      console.error('Error rejecting request:', error);
       showToast(
-        `Request for ${targetItem.employeeName} Rejected${rejectionReasonText.trim() ? ' with reason' : ''}.`,
+        error?.response?.data?.message ||
+          error?.response?.data?.error?.message ||
+          `Failed to reject request for ${targetItem.employeeName}`,
         'error'
       );
     } finally {
@@ -432,10 +468,15 @@ export default function UnifiedApprovalsPage() {
       {/* Approvals Master Table */}
       <Card className="rounded-2xl border border-zinc-200/80 dark:border-zinc-800 shadow-sm overflow-hidden">
         <CardContent className="p-0">
-          {filteredApprovals.length === 0 ? (
+          {loading ? (
+            <div className="p-16 text-center text-xs font-bold text-zinc-500 flex items-center justify-center gap-2">
+              <RefreshCw className="h-4 w-4 animate-spin text-[#94cb3d]" />
+              <span>Loading approval requests...</span>
+            </div>
+          ) : filteredApprovals.length === 0 ? (
             <div className="text-center py-16">
               <ClipboardCheck className="h-12 w-12 text-zinc-300 dark:text-zinc-700 mx-auto mb-3" />
-              <p className="text-sm font-bold text-zinc-600 dark:text-zinc-400">No approval requests found in this view</p>
+              <p className="text-sm font-bold text-zinc-600 dark:text-zinc-400">No approval requests found</p>
               <p className="text-xs text-zinc-400 mt-1">Try resetting search query or switching category filters.</p>
             </div>
           ) : (
@@ -509,10 +550,8 @@ export default function UnifiedApprovalsPage() {
                         </Badge>
                       </td>
 
-                      {/* Action Column with mandatory View button */}
                       <td className="px-4 py-3.5 text-right">
                         <div className="flex items-center justify-end gap-2">
-                          {/* 1. View Button (Always Present) */}
                           <button
                             onClick={() => setViewingItem(item)}
                             className="h-8 px-2.5 rounded-xl bg-zinc-100 dark:bg-zinc-800 text-zinc-700 dark:text-zinc-300 hover:bg-zinc-200 dark:hover:bg-zinc-700 flex items-center gap-1 text-xs font-bold transition-all"
@@ -522,7 +561,6 @@ export default function UnifiedApprovalsPage() {
                             <span>View</span>
                           </button>
 
-                          {/* 2. Approve Button */}
                           {item.status === 'Pending' && (
                             <button
                               onClick={() => handleApprove(item)}
@@ -534,7 +572,6 @@ export default function UnifiedApprovalsPage() {
                             </button>
                           )}
 
-                          {/* 3. Reject Button (Triggers Optional Reason Modal) */}
                           {item.status === 'Pending' && (
                             <button
                               onClick={() => openRejectModal(item)}
@@ -575,7 +612,7 @@ export default function UnifiedApprovalsPage() {
                 <h3 className="text-base font-extrabold text-zinc-900 dark:text-zinc-50">
                   Request Inspection Details
                 </h3>
-                <p className="text-xs text-zinc-500">ID: {viewingItem.id}</p>
+                <p className="text-xs text-zinc-500">ID: {viewingItem.rawId}</p>
               </div>
             </div>
 
@@ -704,7 +741,7 @@ export default function UnifiedApprovalsPage() {
               </label>
               <textarea
                 rows={3}
-                placeholder="Type reason for rejection (optional)... e.g., High workload during requested dates"
+                placeholder="Type reason for rejection (optional)..."
                 value={rejectionReasonText}
                 onChange={(e) => setRejectionReasonText(e.target.value)}
                 className="w-full p-3 rounded-xl border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-800 text-xs font-medium text-zinc-900 dark:text-zinc-100 focus:ring-2 focus:ring-red-500 focus:outline-none"

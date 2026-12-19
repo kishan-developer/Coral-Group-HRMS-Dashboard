@@ -7,42 +7,93 @@ import {
   type ManagerPermissionConfig,
   getAllPermissions,
   getPermissionLabel,
-  loadAllPermissionConfigs,
-  saveManagerPermissions,
 } from '@/lib/permissions';
 import Button from '@/components/ui/Button/Button';
 import Card from '@/components/ui/Card/Card';
 import Alert from '@/components/ui/Alerts/Alert';
+import axiosInstance from '@/lib/axiosInstance';
 
 interface Manager {
   id: string;
   name: string;
   email: string;
   department: string;
+  role?: string;
 }
-
-const mockManagers: Manager[] = [
-  { id: 'mgr-001', name: 'Rahul Sharma', email: 'rahul.sharma@coralgroup.com', department: 'Real Estate' },
-  { id: 'mgr-002', name: 'Priya Patel', email: 'priya.patel@coralgroup.com', department: 'Hotels' },
-  { id: 'mgr-003', name: 'Amit Kumar', email: 'amit.kumar@coralgroup.com', department: 'Saree Manufacturing' },
-  { id: 'mgr-004', name: 'Sneha Gupta', email: 'sneha.gupta@coralgroup.com', department: 'Corporate HO' },
-];
 
 const allPermissions = getAllPermissions();
 
 export default function PermissionsPage() {
+  const [managers, setManagers] = useState<Manager[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
   const [selectedManager, setSelectedManager] = useState<string>('');
   const [configs, setConfigs] = useState<ManagerPermissionConfig[]>([]);
   const [saved, setSaved] = useState(false);
+  const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
-    setConfigs(loadAllPermissionConfigs());
+    const fetchManagers = async () => {
+      try {
+        setLoading(true);
+        const { data } = await axiosInstance.get('/users', { params: { limit: 100 } });
+        const users = Array.isArray(data?.data?.users)
+          ? data.data.users
+          : Array.isArray(data?.data)
+            ? data.data
+            : [];
+        const mapped: Manager[] = users
+          .filter((u: any) => u.role === 'hr_manager' || u.role === 'superadmin' || u.role === 'accounts')
+          .map((u: any) => ({
+            id: u._id || u.id || '',
+            name: `${u.firstName || ''} ${u.lastName || ''}`.trim() || u.displayName || u.email || 'Unknown',
+            email: u.email || '',
+            department: typeof u.department === 'object' ? u.department?.name || 'Unassigned' : u.department || u.role || 'Unassigned',
+            role: u.role,
+          }));
+        setManagers(mapped);
+      } catch (err) {
+        console.error('Error fetching managers:', err);
+        setManagers([]);
+      } finally {
+        setLoading(false);
+      }
+    };
+    fetchManagers();
   }, []);
+
+  const loadUserPermissions = async (userId: string) => {
+    try {
+      const { data } = await axiosInstance.get(`/access-control/user-permissions/${userId}`);
+      const permIds: string[] = Array.isArray(data?.data?.permissionIds) ? data.data.permissionIds : [];
+      const validPerms = permIds.filter((p): p is Permission => allPermissions.includes(p as Permission));
+      setConfigs((prev) => {
+        const next = [...prev];
+        const idx = next.findIndex((c) => c.managerId === userId);
+        const permsToSet = validPerms.length > 0 ? validPerms : [...allPermissions];
+        if (idx >= 0) {
+          next[idx] = { managerId: userId, permissions: permsToSet };
+        } else {
+          next.push({ managerId: userId, permissions: permsToSet });
+        }
+        return next;
+      });
+    } catch (err) {
+      console.error('Error fetching user permissions:', err);
+    }
+  };
+
+  const handleSelectManager = (managerId: string) => {
+    setSelectedManager(managerId);
+    setSaved(false);
+    setError(null);
+    loadUserPermissions(managerId);
+  };
 
   const activeConfig = configs.find((c) => c.managerId === selectedManager);
 
   const isAllowed = (permission: Permission) => {
-    if (!activeConfig) return true; // default = all allowed
+    if (!activeConfig) return true;
     return activeConfig.permissions.includes(permission);
   };
 
@@ -57,23 +108,38 @@ export default function PermissionsPage() {
           : [...next[idx].permissions, permission];
         next[idx] = { managerId: selectedManager, permissions: perms };
       } else {
-        next.push({ managerId: selectedManager, permissions: [permission] });
+        const perms = allPermissions.filter((p) => p !== permission);
+        next.push({ managerId: selectedManager, permissions: perms });
       }
       return next;
     });
     setSaved(false);
   };
 
-  const handleSave = () => {
+  const handleSave = async () => {
     if (!selectedManager) return;
     const cfg = configs.find((c) => c.managerId === selectedManager);
-    if (cfg) {
-      saveManagerPermissions(cfg.managerId, cfg.permissions);
-    } else {
-      saveManagerPermissions(selectedManager, allPermissions);
+    const granted = cfg ? cfg.permissions : allPermissions;
+    const revoked = allPermissions.filter((p) => !granted.includes(p));
+
+    try {
+      setSaving(true);
+      setError(null);
+      await axiosInstance.post('/access-control/user-permissions', {
+        userId: selectedManager,
+        grantedPermissionIds: granted,
+        revokedPermissionIds: revoked,
+        grantedPageIds: granted.map((p) => `/dashboard/manager/${p}`),
+        revokedPageIds: revoked.map((p) => `/dashboard/manager/${p}`),
+      });
+      setSaved(true);
+      setTimeout(() => setSaved(false), 3000);
+    } catch (err) {
+      console.error('Error saving permissions:', err);
+      setError('Failed to save permissions. Please try again.');
+    } finally {
+      setSaving(false);
     }
-    setSaved(true);
-    setTimeout(() => setSaved(false), 3000);
   };
 
   const allowAll = () => {
@@ -106,6 +172,8 @@ export default function PermissionsPage() {
     setSaved(false);
   };
 
+  const activeManager = managers.find((m) => m.id === selectedManager);
+
   return (
     <div className="space-y-6">
       <div>
@@ -118,6 +186,9 @@ export default function PermissionsPage() {
       {saved && (
         <Alert type="success" message="Permissions saved successfully. The manager will see only allowed modules on next login." dismissible />
       )}
+      {error && (
+        <Alert type="error" message={error} dismissible />
+      )}
 
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
         {/* Manager List */}
@@ -126,33 +197,39 @@ export default function PermissionsPage() {
             <ShieldCheck className="h-4 w-4 text-[#94cb3d]" />
             Select Manager
           </h2>
-          <div className="space-y-2">
-            {mockManagers.map((m) => {
-              const cfg = configs.find((c) => c.managerId === m.id);
-              const allowedCount = cfg ? cfg.permissions.length : allPermissions.length;
-              return (
-                <button
-                  key={m.id}
-                  type="button"
-                  onClick={() => { setSelectedManager(m.id); setSaved(false); }}
-                  className={`w-full text-left rounded-lg border px-4 py-3 transition-colors ${
-                    selectedManager === m.id
-                      ? 'border-[#94cb3d] bg-[#94cb3d]/5 dark:bg-[#94cb3d]/10'
-                      : 'border-zinc-200 dark:border-zinc-800 hover:bg-zinc-50 dark:hover:bg-zinc-800/50'
-                  }`}
-                >
-                  <div className="flex items-center justify-between">
-                    <p className="text-sm font-medium text-zinc-900 dark:text-zinc-50">{m.name}</p>
-                    <span className="text-[10px] font-medium bg-zinc-100 dark:bg-zinc-800 text-zinc-500 px-1.5 py-0.5 rounded">
-                      {allowedCount}/{allPermissions.length}
-                    </span>
-                  </div>
-                  <p className="text-xs text-zinc-500 mt-0.5">{m.email}</p>
-                  <p className="text-xs text-zinc-400 mt-0.5">{m.department}</p>
-                </button>
-              );
-            })}
-          </div>
+          {loading ? (
+            <div className="py-8 text-center text-sm text-zinc-500">Loading managers...</div>
+          ) : managers.length === 0 ? (
+            <div className="py-8 text-center text-sm text-zinc-500">No managers found.</div>
+          ) : (
+            <div className="space-y-2">
+              {managers.map((m) => {
+                const cfg = configs.find((c) => c.managerId === m.id);
+                const allowedCount = cfg ? cfg.permissions.length : allPermissions.length;
+                return (
+                  <button
+                    key={m.id}
+                    type="button"
+                    onClick={() => handleSelectManager(m.id)}
+                    className={`w-full text-left rounded-lg border px-4 py-3 transition-colors ${
+                      selectedManager === m.id
+                        ? 'border-[#94cb3d] bg-[#94cb3d]/5 dark:bg-[#94cb3d]/10'
+                        : 'border-zinc-200 dark:border-zinc-800 hover:bg-zinc-50 dark:hover:bg-zinc-800/50'
+                    }`}
+                  >
+                    <div className="flex items-center justify-between">
+                      <p className="text-sm font-medium text-zinc-900 dark:text-zinc-50">{m.name}</p>
+                      <span className="text-[10px] font-medium bg-zinc-100 dark:bg-zinc-800 text-zinc-500 px-1.5 py-0.5 rounded">
+                        {allowedCount}/{allPermissions.length}
+                      </span>
+                    </div>
+                    <p className="text-xs text-zinc-500 mt-0.5">{m.email}</p>
+                    <p className="text-xs text-zinc-400 mt-0.5">{m.department}</p>
+                  </button>
+                );
+              })}
+            </div>
+          )}
         </Card>
 
         {/* Permission Toggles */}
@@ -191,10 +268,10 @@ export default function PermissionsPage() {
             <>
               <div className="mb-4 pb-3 border-b border-zinc-200 dark:border-zinc-800">
                 <p className="text-sm font-medium text-zinc-900 dark:text-zinc-50">
-                  {mockManagers.find((m) => m.id === selectedManager)?.name}
+                  {activeManager?.name}
                 </p>
                 <p className="text-xs text-zinc-500">
-                  {mockManagers.find((m) => m.id === selectedManager)?.department}
+                  {activeManager?.department}
                 </p>
               </div>
 
@@ -225,9 +302,9 @@ export default function PermissionsPage() {
               </div>
 
               <div className="mt-6 flex justify-end">
-                <Button variant="primary" size="md" onClick={handleSave}>
+                <Button variant="primary" size="md" onClick={handleSave} disabled={saving}>
                   <Save className="h-4 w-4" />
-                  Save Permissions
+                  {saving ? 'Saving...' : 'Save Permissions'}
                 </Button>
               </div>
             </>

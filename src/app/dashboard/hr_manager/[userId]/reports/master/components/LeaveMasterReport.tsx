@@ -2,14 +2,18 @@
 
 import { FileText, PieChart } from 'lucide-react';
 
-export default function LeaveMasterReport() {
-  const leaveTypes = [
-    { name: 'Casual Leave', annualLimit: 12, paid: true, active: true },
-    { name: 'Sick Leave', annualLimit: 10, paid: true, active: true },
-    { name: 'Earned Leave', annualLimit: 15, paid: true, active: true },
-    { name: 'Unpaid Leave', annualLimit: 0, paid: false, active: true },
-  ];
+export interface LeaveMasterRow {
+  name: string;
+  annualLimit: number;
+  paid: boolean;
+  active: boolean;
+}
 
+interface LeaveMasterReportProps {
+  leaveTypes?: LeaveMasterRow[];
+}
+
+export default function LeaveMasterReport({ leaveTypes = [] }: LeaveMasterReportProps) {
   return (
     <div className="bg-white dark:bg-zinc-900 rounded-xl border border-zinc-200 dark:border-zinc-800 p-6">
       <h2 className="text-lg font-semibold text-zinc-900 dark:text-zinc-100 mb-4 flex items-center gap-2">
@@ -28,14 +32,22 @@ export default function LeaveMasterReport() {
             </tr>
           </thead>
           <tbody>
-            {leaveTypes.map((leave, index) => (
-              <tr key={index} className="border-b border-zinc-100 dark:border-zinc-800">
-                <td className="py-2 px-3 text-xs text-zinc-900 dark:text-zinc-100">{leave.name}</td>
-                <td className="py-2 px-3 text-xs text-zinc-600 dark:text-zinc-400">{leave.annualLimit} days</td>
-                <td className="py-2 px-3 text-xs">{leave.paid ? <span className="text-green-600">Yes</span> : <span className="text-red-600">No</span>}</td>
-                <td className="py-2 px-3 text-xs">{leave.active ? <span className="text-green-600">Yes</span> : <span className="text-red-600">No</span>}</td>
+            {leaveTypes.length === 0 ? (
+              <tr>
+                <td colSpan={4} className="py-6 px-3 text-center text-xs text-zinc-500 dark:text-zinc-400">
+                  No leave types found.
+                </td>
               </tr>
-            ))}
+            ) : (
+              leaveTypes.map((leave, index) => (
+                <tr key={index} className="border-b border-zinc-100 dark:border-zinc-800">
+                  <td className="py-2 px-3 text-xs text-zinc-900 dark:text-zinc-100">{leave.name}</td>
+                  <td className="py-2 px-3 text-xs text-zinc-600 dark:text-zinc-400">{leave.annualLimit} days</td>
+                  <td className="py-2 px-3 text-xs">{leave.paid ? <span className="text-green-600">Yes</span> : <span className="text-red-600">No</span>}</td>
+                  <td className="py-2 px-3 text-xs">{leave.active ? <span className="text-green-600">Yes</span> : <span className="text-red-600">No</span>}</td>
+                </tr>
+              ))
+            )}
           </tbody>
         </table>
       </div>

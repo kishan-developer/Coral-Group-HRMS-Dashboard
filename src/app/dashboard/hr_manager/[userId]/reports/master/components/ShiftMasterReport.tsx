@@ -2,13 +2,18 @@
 
 import { Clock, PieChart } from 'lucide-react';
 
-export default function ShiftMasterReport() {
-  const shifts = [
-    { name: 'Morning Shift', startTime: '09:00', endTime: '18:00', employees: 150 },
-    { name: 'Night Shift', startTime: '20:00', endTime: '05:00', employees: 50 },
-    { name: 'General Shift', startTime: '10:00', endTime: '19:00', employees: 50 },
-  ];
+export interface ShiftMasterRow {
+  name: string;
+  startTime: string;
+  endTime: string;
+  employees: number;
+}
 
+interface ShiftMasterReportProps {
+  shifts?: ShiftMasterRow[];
+}
+
+export default function ShiftMasterReport({ shifts = [] }: ShiftMasterReportProps) {
   return (
     <div className="bg-white dark:bg-zinc-900 rounded-xl border border-zinc-200 dark:border-zinc-800 p-6">
       <h2 className="text-lg font-semibold text-zinc-900 dark:text-zinc-100 mb-4 flex items-center gap-2">
@@ -27,14 +32,22 @@ export default function ShiftMasterReport() {
             </tr>
           </thead>
           <tbody>
-            {shifts.map((shift, index) => (
-              <tr key={index} className="border-b border-zinc-100 dark:border-zinc-800">
-                <td className="py-2 px-3 text-xs text-zinc-900 dark:text-zinc-100">{shift.name}</td>
-                <td className="py-2 px-3 text-xs text-zinc-600 dark:text-zinc-400">{shift.startTime}</td>
-                <td className="py-2 px-3 text-xs text-zinc-600 dark:text-zinc-400">{shift.endTime}</td>
-                <td className="py-2 px-3 text-xs text-zinc-600 dark:text-zinc-400">{shift.employees}</td>
+            {shifts.length === 0 ? (
+              <tr>
+                <td colSpan={4} className="py-6 px-3 text-center text-xs text-zinc-500 dark:text-zinc-400">
+                  No shifts configured.
+                </td>
               </tr>
-            ))}
+            ) : (
+              shifts.map((shift, index) => (
+                <tr key={index} className="border-b border-zinc-100 dark:border-zinc-800">
+                  <td className="py-2 px-3 text-xs text-zinc-900 dark:text-zinc-100">{shift.name}</td>
+                  <td className="py-2 px-3 text-xs text-zinc-600 dark:text-zinc-400">{shift.startTime}</td>
+                  <td className="py-2 px-3 text-xs text-zinc-600 dark:text-zinc-400">{shift.endTime}</td>
+                  <td className="py-2 px-3 text-xs text-zinc-600 dark:text-zinc-400">{shift.employees}</td>
+                </tr>
+              ))
+            )}
           </tbody>
         </table>
       </div>

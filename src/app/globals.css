@@ -67,6 +67,25 @@
   --ring: #94cb3d;
 }
 
+@media (prefers-color-scheme: dark) {
+  :root {
+    --background: #09090b;
+    --foreground: #f4f4f5;
+    --card: #121215;
+    --card-foreground: #f4f4f5;
+    --popover: #121215;
+    --popover-foreground: #f4f4f5;
+    --secondary: #27272a;
+    --secondary-foreground: #fafafa;
+    --muted: #18181b;
+    --muted-foreground: #a1a1aa;
+    --accent: #27272a;
+    --accent-foreground: #fafafa;
+    --border: #27272a;
+    --input: #27272a;
+  }
+}
+
 /* 5 Dynamic Enterprise Theme Palettes */
 [data-theme="lime"] {
   --primary: #94cb3d;
@@ -188,6 +207,84 @@ input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="
 select,
 textarea {
   border-radius: var(--radius-sm, 0.25rem) !important;
+  color: var(--foreground);
+}
+
+input::placeholder,
+textarea::placeholder {
+  color: #71717a;
+}
+
+select option,
+select optgroup {
+  background-color: #ffffff;
+  color: #09090b;
+}
+
+input[type="checkbox"],
+input[type="radio"] {
+  accent-color: var(--primary);
+  cursor: pointer;
+}
+
+.dark input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="color"]),
+.dark select,
+.dark textarea {
+  color: #ffffff !important;
+  color-scheme: dark;
+}
+
+.dark input::placeholder,
+.dark textarea::placeholder {
+  color: rgba(255, 255, 255, 0.78) !important;
+}
+
+.dark select option,
+.dark select optgroup {
+  background-color: #18181b !important;
+  color: #ffffff !important;
+}
+
+.dark select option:checked {
+  background-color: #27272a !important;
+  color: #ffffff !important;
+}
+
+.dark input[type="checkbox"],
+.dark input[type="radio"] {
+  color-scheme: dark;
+  accent-color: var(--primary);
+}
+
+@media (prefers-color-scheme: dark) {
+  input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="color"]),
+  select,
+  textarea {
+    color: #ffffff !important;
+    color-scheme: dark;
+  }
+
+  input::placeholder,
+  textarea::placeholder {
+    color: rgba(255, 255, 255, 0.78) !important;
+  }
+
+  select option,
+  select optgroup {
+    background-color: #18181b !important;
+    color: #ffffff !important;
+  }
+
+  select option:checked {
+    background-color: #27272a !important;
+    color: #ffffff !important;
+  }
+
+  input[type="checkbox"],
+  input[type="radio"] {
+    color-scheme: dark;
+    accent-color: var(--primary);
+  }
 }
 
 div:is(.rounded-md, .rounded-lg, .rounded-xl, .rounded-2xl, .rounded-3xl):is([class*="bg-white"], [class*="bg-card"], [class*="bg-zinc-"], [class*="border-"]),

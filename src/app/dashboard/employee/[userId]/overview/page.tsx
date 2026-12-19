@@ -49,15 +49,21 @@ export default function EmployeeDashboard() {
 
       if (userRes.status === 'fulfilled' && userRes.value.data?.success) {
         setUserProfile(userRes.value.data.data);
+      } else {
+        setUserProfile(null);
       }
 
       if (todayRes.status === 'fulfilled' && todayRes.value.data?.success) {
         setTodayStatus(todayRes.value.data.data);
+      } else {
+        setTodayStatus(null);
       }
 
       if (recordsRes.status === 'fulfilled' && recordsRes.value.data?.success) {
         const list = recordsRes.value.data.data;
         setAttendanceCount(Array.isArray(list) ? list.length : 0);
+      } else {
+        setAttendanceCount(0);
       }
 
       if (leaveRes.status === 'fulfilled' && leaveRes.value.data?.success) {
@@ -66,9 +72,15 @@ export default function EmployeeDashboard() {
         const sl = Number(bal?.sickLeave ?? 0);
         const pl = Number(bal?.earnedLeave ?? 0);
         setLeaveBalance({ CL: cl, SL: sl, PL: pl, total: cl + sl + pl });
+      } else {
+        setLeaveBalance({ CL: 0, SL: 0, PL: 0, total: 0 });
       }
     } catch (error) {
       console.error('Error fetching employee overview:', error);
+      setUserProfile(null);
+      setTodayStatus(null);
+      setAttendanceCount(0);
+      setLeaveBalance({ CL: 0, SL: 0, PL: 0, total: 0 });
     } finally {
       setLoading(false);
     }
@@ -178,7 +190,7 @@ export default function EmployeeDashboard() {
                   </span>
                 </div>
                 <p className="text-xs text-zinc-500 mt-1">
-                  {userProfile?.designation || userProfile?.department || 'Active Staff'}
+                  {userProfile?.designation || userProfile?.department || '—'}
                 </p>
               </div>
               <div className="h-11 w-11 rounded-full bg-amber-500/15 border border-amber-500/30 flex items-center justify-center text-amber-500">
@@ -197,11 +209,11 @@ export default function EmployeeDashboard() {
                   <span className="text-lg text-zinc-900 dark:text-zinc-50">
                     {userProfile?.salary
                       ? `₹${Number(userProfile.salary).toLocaleString('en-IN')}`
-                      : 'Active'}
+                      : '—'}
                   </span>
                 </div>
                 <p className="text-xs text-zinc-500 mt-1">
-                  Work Mode: {userProfile?.workType || 'Office'}
+                  Work Mode: {userProfile?.workType || '—'}
                 </p>
               </div>
               <div className="h-11 w-11 rounded-full bg-purple-500/15 border border-purple-500/30 flex items-center justify-center text-purple-500">

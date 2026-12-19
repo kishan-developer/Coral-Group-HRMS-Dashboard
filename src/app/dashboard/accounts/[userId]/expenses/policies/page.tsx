@@ -1,8 +1,8 @@
 'use client';
 
-import { useState } from 'react';
-import { Search, Filter, Plus, Download, Upload, Eye, Edit, Copy, Archive, Trash2, FileText, Calendar, Settings, Users, CheckCircle2, Clock, AlertCircle, X } from 'lucide-react';
-import { useParams } from 'next/navigation';
+import { useState, useEffect } from 'react';
+import { Search, Plus, Eye, Archive, Trash2, FileText, CheckCircle2, Clock, X } from 'lucide-react';
+import axiosInstance from '@/lib/axiosInstance';
 
 interface ExpensePolicy {
   id: string;
@@ -23,94 +23,8 @@ interface ExpensePolicy {
 }
 
 export default function ExpensePolicies() {
-  const params = useParams();
-  const userId = params.userId as string;
-
-  const [policies, setPolicies] = useState<ExpensePolicy[]>([
-    {
-      id: '1',
-      policyCode: 'EXP-001',
-      policyName: 'Travel Expense Policy',
-      description: 'Travel expenses for business trips and client meetings',
-      categories: ['Travel', 'Hotel', 'Food'],
-      departments: ['Sales', 'Engineering', 'Management'],
-      maxLimit: 25000,
-      approvalLevels: 3,
-      effectiveFrom: '2026-01-01',
-      effectiveTo: '2026-12-31',
-      status: 'Active',
-      createdBy: 'Accounts Admin',
-      createdAt: '2026-01-01',
-      updatedAt: '2026-01-01',
-      version: '1.0',
-    },
-    {
-      id: '2',
-      policyCode: 'EXP-002',
-      policyName: 'Medical Reimbursement Policy',
-      description: 'Medical expenses for employees and dependents',
-      categories: ['Medical'],
-      departments: ['All'],
-      maxLimit: 50000,
-      approvalLevels: 2,
-      effectiveFrom: '2026-01-01',
-      status: 'Active',
-      createdBy: 'HR Admin',
-      createdAt: '2026-01-15',
-      updatedAt: '2026-01-15',
-      version: '1.0',
-    },
-    {
-      id: '3',
-      policyCode: 'EXP-003',
-      policyName: 'Training & Development Policy',
-      description: 'Training and skill development expenses',
-      categories: ['Training', 'Education'],
-      departments: ['Engineering', 'HR'],
-      maxLimit: 100000,
-      approvalLevels: 3,
-      effectiveFrom: '2026-02-01',
-      status: 'Active',
-      createdBy: 'HR Admin',
-      createdAt: '2026-02-01',
-      updatedAt: '2026-02-01',
-      version: '1.0',
-    },
-    {
-      id: '4',
-      policyCode: 'EXP-004',
-      policyName: 'Office Supplies Policy',
-      description: 'Office equipment and supplies',
-      categories: ['Office Supplies', 'Equipment'],
-      departments: ['All'],
-      maxLimit: 10000,
-      approvalLevels: 2,
-      effectiveFrom: '2026-03-01',
-      status: 'Draft',
-      createdBy: 'Operations Admin',
-      createdAt: '2026-03-01',
-      updatedAt: '2026-03-01',
-      version: '1.0',
-    },
-    {
-      id: '5',
-      policyCode: 'EXP-005',
-      policyName: 'Client Entertainment Policy',
-      description: 'Client meeting and entertainment expenses',
-      categories: ['Food', 'Entertainment'],
-      departments: ['Sales', 'Marketing'],
-      maxLimit: 15000,
-      approvalLevels: 3,
-      effectiveFrom: '2025-01-01',
-      effectiveTo: '2025-12-31',
-      status: 'Expired',
-      createdBy: 'Sales Admin',
-      createdAt: '2025-01-01',
-      updatedAt: '2025-01-01',
-      version: '1.0',
-    },
-  ]);
-
+  const [policies, setPolicies] = useState<ExpensePolicy[]>([]);
+  const [totalEmployees, setTotalEmployees] = useState(0);
   const [activeTab, setActiveTab] = useState('Overview');
   const [selectedStatus, setSelectedStatus] = useState('All');
   const [selectedDepartment, setSelectedDepartment] = useState('All');
@@ -133,6 +47,21 @@ export default function ExpensePolicies() {
     approvalLevels: 1,
   });
 
+  useEffect(() => {
+    fetchEmployeeCount();
+  }, []);
+
+  const fetchEmployeeCount = async () => {
+    try {
+      const res = await axiosInstance.get('/employees');
+      const list = Array.isArray(res.data?.data) ? res.data.data : [];
+      setTotalEmployees(list.length);
+    } catch (error) {
+      console.error('Error fetching employees count:', error);
+      setTotalEmployees(0);
+    }
+  };
+
   const formatCurrency = (amount: number) => {
     return new Intl.NumberFormat('en-IN', {
       style: 'currency',
@@ -141,22 +70,25 @@ export default function ExpensePolicies() {
     }).format(amount);
   };
 
-  const filteredPolicies = policies.filter(policy => {
+  const filteredPolicies = policies.filter((policy) => {
     const matchesStatus = selectedStatus === 'All' || policy.status === selectedStatus;
-    const matchesDepartment = selectedDepartment === 'All' || policy.departments.includes(selectedDepartment) || policy.departments.includes('All');
+    const matchesDepartment =
+      selectedDepartment === 'All' ||
+      policy.departments.includes(selectedDepartment) ||
+      policy.departments.includes('All');
     const matchesCategory = selectedCategory === 'All' || policy.categories.includes(selectedCategory);
-    const matchesSearch = searchTerm === '' || 
+    const matchesSearch =
+      searchTerm === '' ||
       policy.policyName.toLowerCase().includes(searchTerm.toLowerCase()) ||
       policy.policyCode.toLowerCase().includes(searchTerm.toLowerCase());
     return matchesStatus && matchesDepartment && matchesCategory && matchesSearch;
   });
 
   const totalPolicies = policies.length;
-  const activePolicies = policies.filter(p => p.status === 'Active').length;
-  const draftPolicies = policies.filter(p => p.status === 'Draft').length;
-  const expiredPolicies = policies.filter(p => p.status === 'Expired').length;
-  const totalCategories = [...new Set(policies.flatMap(p => p.categories))].length;
-  const totalEmployees = 150; // Mock data
+  const activePolicies = policies.filter((p) => p.status === 'Active').length;
+  const draftPolicies = policies.filter((p) => p.status === 'Draft').length;
+  const expiredPolicies = policies.filter((p) => p.status === 'Expired').length;
+  const totalCategories = [...new Set(policies.flatMap((p) => p.categories))].length;
 
   const handleCreate = () => {
     if (!formData.policyName || !formData.policyCode) return;
@@ -170,7 +102,7 @@ export default function ExpensePolicies() {
       version: '1.0',
     };
 
-    setPolicies([newPolicy, ...policies]);
+    setPolicies((prev) => [newPolicy, ...prev]);
     setShowCreateModal(false);
     setFormData({
       policyName: '',
@@ -194,64 +126,72 @@ export default function ExpensePolicies() {
 
   const handleDelete = (id: string) => {
     if (confirm('Are you sure you want to delete this policy?')) {
-      setPolicies(policies.filter(p => p.id !== id));
+      setPolicies((prev) => prev.filter((p) => p.id !== id));
     }
   };
 
   const handleArchive = (id: string) => {
-    setPolicies(policies.map(p => 
-      p.id === id ? { ...p, status: 'Inactive' as const } : p
-    ));
+    setPolicies((prev) => prev.map((p) => (p.id === id ? { ...p, status: 'Inactive' as const } : p)));
   };
 
   const getStatusColor = (status: string) => {
     switch (status) {
-      case 'Active': return 'bg-green-100 text-green-800 dark:bg-green-900 dark:text-green-300';
-      case 'Draft': return 'bg-gray-100 text-gray-800 dark:bg-gray-900 dark:text-gray-300';
-      case 'Inactive': return 'bg-amber-100 text-amber-800 dark:bg-amber-900 dark:text-amber-300';
-      case 'Expired': return 'bg-red-100 text-red-800 dark:bg-red-900 dark:text-red-300';
-      default: return 'bg-gray-100 text-gray-800';
+      case 'Active':
+        return 'bg-green-100 text-green-800 dark:bg-green-900 dark:text-green-300';
+      case 'Draft':
+        return 'bg-gray-100 text-gray-800 dark:bg-gray-900 dark:text-gray-300';
+      case 'Inactive':
+        return 'bg-amber-100 text-amber-800 dark:bg-amber-900 dark:text-amber-300';
+      case 'Expired':
+        return 'bg-red-100 text-red-800 dark:bg-red-900 dark:text-red-300';
+      default:
+        return 'bg-gray-100 text-gray-800';
     }
   };
 
-  const categoryOptions = ['Travel', 'Fuel', 'Hotel', 'Food', 'Medical', 'Office Supplies', 'Training', 'Internet', 'Client Meeting', 'Entertainment', 'Miscellaneous'];
+  const categoryOptions = [
+    'Travel',
+    'Fuel',
+    'Hotel',
+    'Food',
+    'Medical',
+    'Office Supplies',
+    'Training',
+    'Internet',
+    'Client Meeting',
+    'Entertainment',
+    'Miscellaneous',
+  ];
   const departmentOptions = ['Sales', 'Engineering', 'HR', 'Marketing', 'Operations', 'Finance', 'All'];
 
   const toggleCategory = (category: string) => {
-    setFormData(prev => ({
+    setFormData((prev) => ({
       ...prev,
       categories: prev.categories.includes(category)
-        ? prev.categories.filter(c => c !== category)
-        : [...prev.categories, category]
+        ? prev.categories.filter((c) => c !== category)
+        : [...prev.categories, category],
     }));
   };
 
   const toggleDepartment = (department: string) => {
-    setFormData(prev => ({
+    setFormData((prev) => ({
       ...prev,
       departments: prev.departments.includes(department)
-        ? prev.departments.filter(d => d !== department)
-        : [...prev.departments, department]
+        ? prev.departments.filter((d) => d !== department)
+        : [...prev.departments, department],
     }));
   };
 
   return (
     <div className="p-6 space-y-6 overflow-x-hidden">
-      {/* Header */}
       <div className="flex items-center justify-between">
         <div>
           <h1 className="text-2xl font-bold text-zinc-900 dark:text-zinc-50">Expense Policies</h1>
-          <p className="mt-2 text-zinc-600 dark:text-zinc-400">Configure reimbursement rules, limits, approvals, and expense categories</p>
+          <p className="mt-2 text-zinc-600 dark:text-zinc-400">
+            Configure reimbursement rules, limits, approvals, and expense categories
+          </p>
         </div>
         <div className="flex gap-3">
-          <button className="flex items-center gap-2 px-4 py-2 border border-zinc-300 dark:border-zinc-600 rounded-md text-zinc-700 dark:text-zinc-300 hover:bg-zinc-50 dark:hover:bg-zinc-700 transition-colors">
-            <Upload className="h-4 w-4" />
-            Import
-          </button>
-          <button className="flex items-center gap-2 px-4 py-2 border border-zinc-300 dark:border-zinc-600 rounded-md text-zinc-700 dark:text-zinc-300 hover:bg-zinc-50 dark:hover:bg-zinc-700 transition-colors">
-            <Download className="h-4 w-4" />
-            Export
-          </button>
           <button
             onClick={() => setShowCreateModal(true)}
             className="flex items-center gap-2 px-4 py-2 bg-[#94cb3d] text-white rounded-lg hover:bg-[#7ab52f] transition-colors"
@@ -262,7 +202,6 @@ export default function ExpensePolicies() {
         </div>
       </div>
 
-      {/* Statistics Cards */}
       <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-6 gap-4">
         <div className="bg-white dark:bg-zinc-800 rounded-lg border border-zinc-200 dark:border-zinc-700 p-4">
           <p className="text-xs text-zinc-600 dark:text-zinc-400">Total Policies</p>
@@ -285,12 +224,11 @@ export default function ExpensePolicies() {
           <p className="text-2xl font-bold text-zinc-900 dark:text-zinc-50">{totalCategories}</p>
         </div>
         <div className="bg-white dark:bg-zinc-800 rounded-lg border border-zinc-200 dark:border-zinc-700 p-4">
-          <p className="text-xs text-zinc-600 dark:text-zinc-400">Employees Assigned</p>
+          <p className="text-xs text-zinc-600 dark:text-zinc-400">Total Employees</p>
           <p className="text-2xl font-bold text-zinc-900 dark:text-zinc-50">{totalEmployees}</p>
         </div>
       </div>
 
-      {/* Filters */}
       <div className="bg-white dark:bg-zinc-800 rounded-lg border border-zinc-200 dark:border-zinc-700 p-4">
         <div className="flex flex-wrap gap-4">
           <div className="flex-1 min-w-[200px]">
@@ -322,8 +260,10 @@ export default function ExpensePolicies() {
             className="px-4 py-2 border border-zinc-300 dark:border-zinc-600 rounded-md bg-white dark:bg-zinc-700 text-zinc-900 dark:text-zinc-50 focus:outline-none focus:ring-2 focus:ring-[#94cb3d]"
           >
             <option value="All">All Departments</option>
-            {departmentOptions.map(dept => (
-              <option key={dept} value={dept}>{dept}</option>
+            {departmentOptions.map((dept) => (
+              <option key={dept} value={dept}>
+                {dept}
+              </option>
             ))}
           </select>
           <select
@@ -332,14 +272,15 @@ export default function ExpensePolicies() {
             className="px-4 py-2 border border-zinc-300 dark:border-zinc-600 rounded-md bg-white dark:bg-zinc-700 text-zinc-900 dark:text-zinc-50 focus:outline-none focus:ring-2 focus:ring-[#94cb3d]"
           >
             <option value="All">All Categories</option>
-            {categoryOptions.map(cat => (
-              <option key={cat} value={cat}>{cat}</option>
+            {categoryOptions.map((cat) => (
+              <option key={cat} value={cat}>
+                {cat}
+              </option>
             ))}
           </select>
         </div>
       </div>
 
-      {/* Policy Table */}
       <div className="bg-white dark:bg-zinc-800 rounded-lg border border-zinc-200 dark:border-zinc-700 overflow-hidden">
         <div className="overflow-x-auto">
           <table className="w-full">
@@ -357,65 +298,48 @@ export default function ExpensePolicies() {
               </tr>
             </thead>
             <tbody className="divide-y divide-zinc-200 dark:divide-zinc-700">
-              {filteredPolicies.map((policy) => (
-                <tr key={policy.id} className="hover:bg-zinc-50 dark:hover:bg-zinc-700/50">
-                  <td className="px-3 py-2 whitespace-nowrap text-sm font-medium text-zinc-900 dark:text-zinc-50">{policy.policyCode}</td>
-                  <td className="px-3 py-2 whitespace-nowrap text-sm font-medium text-zinc-900 dark:text-zinc-50">{policy.policyName}</td>
-                  <td className="px-3 py-2 text-sm text-zinc-600 dark:text-zinc-400 max-w-[150px] truncate">{policy.categories.join(', ')}</td>
-                  <td className="px-3 py-2 text-sm text-zinc-600 dark:text-zinc-400 max-w-[100px] truncate">{policy.departments.join(', ')}</td>
-                  <td className="px-3 py-2 whitespace-nowrap text-sm font-medium text-zinc-900 dark:text-zinc-50">{formatCurrency(policy.maxLimit)}</td>
-                  <td className="px-3 py-2 whitespace-nowrap text-sm text-zinc-600 dark:text-zinc-400">{policy.approvalLevels} Levels</td>
-                  <td className="px-3 py-2 whitespace-nowrap text-sm text-zinc-600 dark:text-zinc-400">{new Date(policy.effectiveFrom).toLocaleDateString()}</td>
-                  <td className="px-3 py-2 whitespace-nowrap">
-                    <span className={`inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium ${getStatusColor(policy.status)}`}>
-                      {policy.status}
-                    </span>
-                  </td>
-                  <td className="px-3 py-2 whitespace-nowrap text-right text-sm font-medium">
-                    <div className="flex justify-end gap-2">
-                      <button
-                        onClick={() => handleView(policy)}
-                        className="text-blue-600 hover:text-blue-800"
-                        title="View"
-                      >
-                        <Eye className="h-4 w-4" />
-                      </button>
-                      <button
-                        className="text-amber-600 hover:text-amber-800"
-                        title="Edit"
-                      >
-                        <Edit className="h-4 w-4" />
-                      </button>
-                      <button
-                        className="text-purple-600 hover:text-purple-800"
-                        title="Clone"
-                      >
-                        <Copy className="h-4 w-4" />
-                      </button>
-                      <button
-                        onClick={() => handleArchive(policy.id)}
-                        className="text-zinc-600 hover:text-zinc-800"
-                        title="Archive"
-                      >
-                        <Archive className="h-4 w-4" />
-                      </button>
-                      <button
-                        onClick={() => handleDelete(policy.id)}
-                        className="text-red-600 hover:text-red-800"
-                        title="Delete"
-                      >
-                        <Trash2 className="h-4 w-4" />
-                      </button>
-                    </div>
+              {filteredPolicies.length === 0 ? (
+                <tr>
+                  <td colSpan={9} className="px-4 py-10 text-center text-sm text-zinc-500 dark:text-zinc-400">
+                    No records found.
                   </td>
                 </tr>
-              ))}
+              ) : (
+                filteredPolicies.map((policy) => (
+                  <tr key={policy.id} className="hover:bg-zinc-50 dark:hover:bg-zinc-700/50">
+                    <td className="px-3 py-2 whitespace-nowrap text-sm font-medium text-zinc-900 dark:text-zinc-50">{policy.policyCode}</td>
+                    <td className="px-3 py-2 whitespace-nowrap text-sm font-medium text-zinc-900 dark:text-zinc-50">{policy.policyName}</td>
+                    <td className="px-3 py-2 text-sm text-zinc-600 dark:text-zinc-400 max-w-[150px] truncate">{policy.categories.join(', ')}</td>
+                    <td className="px-3 py-2 text-sm text-zinc-600 dark:text-zinc-400 max-w-[100px] truncate">{policy.departments.join(', ')}</td>
+                    <td className="px-3 py-2 whitespace-nowrap text-sm font-medium text-zinc-900 dark:text-zinc-50">{formatCurrency(policy.maxLimit)}</td>
+                    <td className="px-3 py-2 whitespace-nowrap text-sm text-zinc-600 dark:text-zinc-400">{policy.approvalLevels} Levels</td>
+                    <td className="px-3 py-2 whitespace-nowrap text-sm text-zinc-600 dark:text-zinc-400">{new Date(policy.effectiveFrom).toLocaleDateString()}</td>
+                    <td className="px-3 py-2 whitespace-nowrap">
+                      <span className={`inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium ${getStatusColor(policy.status)}`}>
+                        {policy.status}
+                      </span>
+                    </td>
+                    <td className="px-3 py-2 whitespace-nowrap text-right text-sm font-medium">
+                      <div className="flex justify-end gap-2">
+                        <button onClick={() => handleView(policy)} className="text-blue-600 hover:text-blue-800" title="View">
+                          <Eye className="h-4 w-4" />
+                        </button>
+                        <button onClick={() => handleArchive(policy.id)} className="text-zinc-600 hover:text-zinc-800" title="Archive">
+                          <Archive className="h-4 w-4" />
+                        </button>
+                        <button onClick={() => handleDelete(policy.id)} className="text-red-600 hover:text-red-800" title="Delete">
+                          <Trash2 className="h-4 w-4" />
+                        </button>
+                      </div>
+                    </td>
+                  </tr>
+                ))
+              )}
             </tbody>
           </table>
         </div>
       </div>
 
-      {/* Create Policy Modal */}
       {showCreateModal && (
         <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50 p-4 overflow-y-auto">
           <div className="bg-white dark:bg-zinc-800 rounded-lg p-6 max-w-4xl w-full my-8">
@@ -433,7 +357,6 @@ export default function ExpensePolicies() {
             </div>
 
             <div className="space-y-6 max-h-[60vh] overflow-y-auto">
-              {/* Basic Information */}
               <div className="space-y-4">
                 <h3 className="font-semibold text-zinc-900 dark:text-zinc-50">Basic Information</h3>
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
@@ -477,15 +400,6 @@ export default function ExpensePolicies() {
                     />
                   </div>
                   <div>
-                    <label className="block text-sm font-medium text-zinc-700 dark:text-zinc-300 mb-2">Effective To (Optional)</label>
-                    <input
-                      type="date"
-                      value={formData.effectiveTo}
-                      onChange={(e) => setFormData({ ...formData, effectiveTo: e.target.value })}
-                      className="w-full px-4 py-2 border border-zinc-300 dark:border-zinc-600 rounded-md bg-white dark:bg-zinc-700 text-zinc-900 dark:text-zinc-50 focus:outline-none focus:ring-2 focus:ring-[#94cb3d]"
-                    />
-                  </div>
-                  <div>
                     <label className="block text-sm font-medium text-zinc-700 dark:text-zinc-300 mb-2">Max Limit</label>
                     <input
                       type="number"
@@ -517,11 +431,10 @@ export default function ExpensePolicies() {
                 </div>
               </div>
 
-              {/* Expense Categories */}
               <div className="space-y-4">
                 <h3 className="font-semibold text-zinc-900 dark:text-zinc-50">Expense Categories</h3>
                 <div className="grid grid-cols-2 md:grid-cols-3 gap-2">
-                  {categoryOptions.map(category => (
+                  {categoryOptions.map((category) => (
                     <label key={category} className="flex items-center gap-2 p-2 border border-zinc-300 dark:border-zinc-600 rounded-md cursor-pointer hover:bg-zinc-50 dark:hover:bg-zinc-700">
                       <input
                         type="checkbox"
@@ -535,11 +448,10 @@ export default function ExpensePolicies() {
                 </div>
               </div>
 
-              {/* Departments */}
               <div className="space-y-4">
                 <h3 className="font-semibold text-zinc-900 dark:text-zinc-50">Applicable Departments</h3>
                 <div className="grid grid-cols-2 md:grid-cols-3 gap-2">
-                  {departmentOptions.map(department => (
+                  {departmentOptions.map((department) => (
                     <label key={department} className="flex items-center gap-2 p-2 border border-zinc-300 dark:border-zinc-600 rounded-md cursor-pointer hover:bg-zinc-50 dark:hover:bg-zinc-700">
                       <input
                         type="checkbox"
@@ -572,7 +484,6 @@ export default function ExpensePolicies() {
         </div>
       )}
 
-      {/* View Policy Modal */}
       {showViewModal && selectedPolicy && (
         <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50 p-4 overflow-y-auto">
           <div className="bg-white dark:bg-zinc-800 rounded-lg p-6 max-w-4xl w-full my-8">
@@ -622,14 +533,6 @@ export default function ExpensePolicies() {
                       </span>
                     </div>
                     <div>
-                      <p className="text-sm text-zinc-600 dark:text-zinc-400">Effective From</p>
-                      <p className="font-medium text-zinc-900 dark:text-zinc-50">{new Date(selectedPolicy.effectiveFrom).toLocaleDateString()}</p>
-                    </div>
-                    <div>
-                      <p className="text-sm text-zinc-600 dark:text-zinc-400">Effective To</p>
-                      <p className="font-medium text-zinc-900 dark:text-zinc-50">{selectedPolicy.effectiveTo ? new Date(selectedPolicy.effectiveTo).toLocaleDateString() : 'N/A'}</p>
-                    </div>
-                    <div>
                       <p className="text-sm text-zinc-600 dark:text-zinc-400">Max Limit</p>
                       <p className="font-medium text-zinc-900 dark:text-zinc-50">{formatCurrency(selectedPolicy.maxLimit)}</p>
                     </div>
@@ -637,140 +540,84 @@ export default function ExpensePolicies() {
                       <p className="text-sm text-zinc-600 dark:text-zinc-400">Approval Levels</p>
                       <p className="font-medium text-zinc-900 dark:text-zinc-50">{selectedPolicy.approvalLevels}</p>
                     </div>
-                    <div>
-                      <p className="text-sm text-zinc-600 dark:text-zinc-400">Version</p>
-                      <p className="font-medium text-zinc-900 dark:text-zinc-50">{selectedPolicy.version}</p>
-                    </div>
-                    <div>
-                      <p className="text-sm text-zinc-600 dark:text-zinc-400">Created By</p>
-                      <p className="font-medium text-zinc-900 dark:text-zinc-50">{selectedPolicy.createdBy}</p>
-                    </div>
                   </div>
                   <div>
                     <p className="text-sm text-zinc-600 dark:text-zinc-400 mb-2">Description</p>
-                    <p className="font-medium text-zinc-900 dark:text-zinc-50">{selectedPolicy.description}</p>
+                    <p className="font-medium text-zinc-900 dark:text-zinc-50">{selectedPolicy.description || '-'}</p>
                   </div>
                 </div>
               )}
 
               {activeTab === 'Categories & Limits' && (
                 <div className="space-y-4">
-                  <div>
-                    <p className="text-sm text-zinc-600 dark:text-zinc-400 mb-2">Categories Covered</p>
-                    <div className="flex flex-wrap gap-2">
-                      {selectedPolicy.categories.map((category, index) => (
-                        <span key={index} className="px-3 py-1 bg-zinc-100 dark:bg-zinc-700 rounded-full text-sm text-zinc-900 dark:text-zinc-50">
-                          {category}
-                        </span>
-                      ))}
-                    </div>
-                  </div>
-                  <div className="bg-zinc-50 dark:bg-zinc-900 p-4 rounded-lg">
-                    <p className="text-sm text-zinc-600 dark:text-zinc-400 mb-2">Expense Limits</p>
-                    <table className="w-full text-sm">
-                      <thead>
-                        <tr className="border-b border-zinc-200 dark:border-zinc-700">
-                          <th className="py-2 text-left">Category</th>
-                          <th className="py-2 text-right">Daily Limit</th>
-                          <th className="py-2 text-right">Monthly Limit</th>
-                          <th className="py-2 text-right">Annual Limit</th>
-                        </tr>
-                      </thead>
-                      <tbody>
-                        {selectedPolicy.categories.map((category, index) => (
-                          <tr key={index} className="border-b border-zinc-200 dark:border-zinc-700">
-                            <td className="py-2">{category}</td>
-                            <td className="py-2 text-right">{formatCurrency(selectedPolicy.maxLimit * 0.1)}</td>
-                            <td className="py-2 text-right">{formatCurrency(selectedPolicy.maxLimit * 0.5)}</td>
-                            <td className="py-2 text-right">{formatCurrency(selectedPolicy.maxLimit)}</td>
-                          </tr>
-                        ))}
-                      </tbody>
-                    </table>
+                  <div className="flex flex-wrap gap-2">
+                    {selectedPolicy.categories.map((category, index) => (
+                      <span key={index} className="px-3 py-1 bg-zinc-100 dark:bg-zinc-700 rounded-full text-sm text-zinc-900 dark:text-zinc-50">
+                        {category}
+                      </span>
+                    ))}
                   </div>
                 </div>
               )}
 
               {activeTab === 'Approval Workflow' && (
-                <div className="space-y-4">
-                  <div className="bg-zinc-50 dark:bg-zinc-900 p-4 rounded-lg">
-                    <p className="text-sm text-zinc-600 dark:text-zinc-400 mb-4">Approval Flow</p>
-                    <div className="space-y-3">
-                      {[...Array(selectedPolicy.approvalLevels)].map((_, index) => (
-                        <div key={index} className="flex items-center gap-3">
-                          <div className="w-8 h-8 rounded-full bg-[#94cb3d] flex items-center justify-center text-white font-bold text-sm">
-                            {index + 1}
-                          </div>
-                          <div className="flex-1">
-                            <p className="font-medium text-zinc-900 dark:text-zinc-50">
-                              {index === 0 && 'Reporting Manager'}
-                              {index === 1 && 'Department Head'}
-                              {index === 2 && 'Accounts Team'}
-                              {index === 3 && 'Finance Head'}
-                              {index === 4 && 'CEO'}
-                            </p>
-                          </div>
-                          {index < selectedPolicy.approvalLevels - 1 && (
-                            <div className="text-zinc-400">
-                              <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 14l-7 7m0 0l-7-7m7 7V3" />
-                              </svg>
-                            </div>
-                          )}
-                        </div>
-                      ))}
+                <div className="space-y-3">
+                  {[...Array(selectedPolicy.approvalLevels)].map((_, index) => (
+                    <div key={index} className="flex items-center gap-3">
+                      <div className="w-8 h-8 rounded-full bg-[#94cb3d] flex items-center justify-center text-white font-bold text-sm">
+                        {index + 1}
+                      </div>
+                      <p className="font-medium text-zinc-900 dark:text-zinc-50">
+                        {index === 0 && 'Reporting Manager'}
+                        {index === 1 && 'Department Head'}
+                        {index === 2 && 'Accounts Team'}
+                        {index === 3 && 'Finance Head'}
+                        {index === 4 && 'CEO'}
+                      </p>
                     </div>
-                  </div>
+                  ))}
                 </div>
               )}
 
               {activeTab === 'Eligibility' && (
-                <div className="space-y-4">
-                  <div>
-                    <p className="text-sm text-zinc-600 dark:text-zinc-400 mb-2">Applicable Departments</p>
-                    <div className="flex flex-wrap gap-2">
-                      {selectedPolicy.departments.map((dept, index) => (
-                        <span key={index} className="px-3 py-1 bg-zinc-100 dark:bg-zinc-700 rounded-full text-sm text-zinc-900 dark:text-zinc-50">
-                          {dept}
-                        </span>
-                      ))}
-                    </div>
-                  </div>
+                <div className="flex flex-wrap gap-2">
+                  {selectedPolicy.departments.map((dept, index) => (
+                    <span key={index} className="px-3 py-1 bg-zinc-100 dark:bg-zinc-700 rounded-full text-sm text-zinc-900 dark:text-zinc-50">
+                      {dept}
+                    </span>
+                  ))}
                 </div>
               )}
 
               {activeTab === 'Documents' && (
-                <div className="space-y-4">
-                  <div className="bg-zinc-50 dark:bg-zinc-900 p-6 rounded-lg text-center">
-                    <FileText className="h-12 w-12 text-zinc-400 mx-auto mb-4" />
-                    <p className="text-zinc-600 dark:text-zinc-400">No documents uploaded</p>
-                    <button className="mt-4 px-4 py-2 bg-[#94cb3d] text-white rounded-md hover:bg-[#7ab52f] transition-colors">
-                      Upload Document
-                    </button>
-                  </div>
+                <div className="bg-zinc-50 dark:bg-zinc-900 p-6 rounded-lg text-center">
+                  <FileText className="h-12 w-12 text-zinc-400 mx-auto mb-4" />
+                  <p className="text-zinc-600 dark:text-zinc-400">No documents uploaded</p>
                 </div>
               )}
 
               {activeTab === 'Audit Logs' && (
-                <div className="space-y-4">
-                  <div className="space-y-3">
-                    <div className="flex gap-3 p-3 bg-zinc-50 dark:bg-zinc-900 rounded-lg">
-                      <div className="w-8 h-8 rounded-full bg-blue-100 dark:bg-blue-900/20 flex items-center justify-center">
-                        <CheckCircle2 className="h-4 w-4 text-blue-600 dark:text-blue-400" />
-                      </div>
-                      <div>
-                        <p className="text-sm font-medium text-zinc-900 dark:text-zinc-50">Policy Created</p>
-                        <p className="text-xs text-zinc-600 dark:text-zinc-400">{selectedPolicy.createdBy} - {new Date(selectedPolicy.createdAt).toLocaleString()}</p>
-                      </div>
+                <div className="space-y-3">
+                  <div className="flex gap-3 p-3 bg-zinc-50 dark:bg-zinc-900 rounded-lg">
+                    <div className="w-8 h-8 rounded-full bg-blue-100 dark:bg-blue-900/20 flex items-center justify-center">
+                      <CheckCircle2 className="h-4 w-4 text-blue-600 dark:text-blue-400" />
                     </div>
-                    <div className="flex gap-3 p-3 bg-zinc-50 dark:bg-zinc-900 rounded-lg">
-                      <div className="w-8 h-8 rounded-full bg-amber-100 dark:bg-amber-900/20 flex items-center justify-center">
-                        <Clock className="h-4 w-4 text-amber-600 dark:text-amber-400" />
-                      </div>
-                      <div>
-                        <p className="text-sm font-medium text-zinc-900 dark:text-zinc-50">Last Updated</p>
-                        <p className="text-xs text-zinc-600 dark:text-zinc-400">{new Date(selectedPolicy.updatedAt).toLocaleString()}</p>
-                      </div>
+                    <div>
+                      <p className="text-sm font-medium text-zinc-900 dark:text-zinc-50">Policy Created</p>
+                      <p className="text-xs text-zinc-600 dark:text-zinc-400">
+                        {selectedPolicy.createdBy} - {new Date(selectedPolicy.createdAt).toLocaleDateString()}
+                      </p>
+                    </div>
+                  </div>
+                  <div className="flex gap-3 p-3 bg-zinc-50 dark:bg-zinc-900 rounded-lg">
+                    <div className="w-8 h-8 rounded-full bg-amber-100 dark:bg-amber-900/20 flex items-center justify-center">
+                      <Clock className="h-4 w-4 text-amber-600 dark:text-amber-400" />
+                    </div>
+                    <div>
+                      <p className="text-sm font-medium text-zinc-900 dark:text-zinc-50">Last Updated</p>
+                      <p className="text-xs text-zinc-600 dark:text-zinc-400">
+                        {new Date(selectedPolicy.updatedAt).toLocaleDateString()}
+                      </p>
                     </div>
                   </div>
                 </div>

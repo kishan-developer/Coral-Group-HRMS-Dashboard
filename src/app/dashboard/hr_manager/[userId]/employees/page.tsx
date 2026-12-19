@@ -1,87 +1,14 @@
 'use client';
 
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useMemo } from 'react';
 import { Plus, Upload } from 'lucide-react';
+import axiosInstance from '@/lib/axiosInstance';
 import EmployeeStatusInsights from './components/EmployeeStatusInsights';
 import EmployeeFilters from './components/EmployeeFilters';
 import EmployeeTable from './components/EmployeeTable';
 import EmployeeProfileModal from './components/EmployeeProfileModal';
 import EmployeeFormModal from './components/EmployeeFormModal';
 import BulkUploadModal from './components/BulkUploadModal';
-import { getToken } from '@/lib/auth';
-
-const FALLBACK_EMPLOYEES = [
-  {
-    id: 'usr-101',
-    name: 'Kishan Kumar',
-    employeeId: 'CG-EMP-001',
-    department: 'Executive Board',
-    designation: 'VP of Product & Engineering',
-    phone: '+91 98765 43210',
-    email: 'kishan@company.com',
-    role: 'superadmin',
-    status: 'active' as const,
-    dateOfJoining: '2026-01-15',
-    attendanceSummary: { present: 24, absent: 1, late: 0, totalDays: 25 },
-    leaveBalance: { casual: 10, sick: 6, earned: 14 },
-  },
-  {
-    id: 'usr-102',
-    name: 'Sarah Johnson',
-    employeeId: 'CG-EMP-002',
-    department: 'Human Resources',
-    designation: 'Senior HR Manager',
-    phone: '+91 98765 43211',
-    email: 'sarah.j@company.com',
-    role: 'hr_manager',
-    status: 'active' as const,
-    dateOfJoining: '2026-02-01',
-    attendanceSummary: { present: 25, absent: 0, late: 0, totalDays: 25 },
-    leaveBalance: { casual: 12, sick: 7, earned: 15 },
-  },
-  {
-    id: 'usr-103',
-    name: 'Amit Verma',
-    employeeId: 'CG-EMP-003',
-    department: 'Finance',
-    designation: 'Accounts Manager',
-    phone: '+91 98765 43212',
-    email: 'amit.v@company.com',
-    role: 'accounts',
-    status: 'active' as const,
-    dateOfJoining: '2026-03-10',
-    attendanceSummary: { present: 23, absent: 2, late: 1, totalDays: 25 },
-    leaveBalance: { casual: 8, sick: 5, earned: 12 },
-  },
-  {
-    id: 'usr-104',
-    name: 'Priya Sharma',
-    employeeId: 'CG-EMP-004',
-    department: 'Engineering',
-    designation: 'Lead Frontend Engineer',
-    phone: '+91 98765 43213',
-    email: 'priya.s@company.com',
-    role: 'employee',
-    status: 'active' as const,
-    dateOfJoining: '2026-04-05',
-    attendanceSummary: { present: 22, absent: 2, late: 1, totalDays: 25 },
-    leaveBalance: { casual: 11, sick: 6, earned: 13 },
-  },
-  {
-    id: 'usr-105',
-    name: 'Vikram Malhotra',
-    employeeId: 'CG-EMP-005',
-    department: 'IT Operations',
-    designation: 'DevOps Lead',
-    phone: '+91 98765 43214',
-    email: 'vikram.m@company.com',
-    role: 'support',
-    status: 'inactive' as const,
-    dateOfJoining: '2026-05-12',
-    attendanceSummary: { present: 18, absent: 5, late: 2, totalDays: 25 },
-    leaveBalance: { casual: 4, sick: 2, earned: 8 },
-  },
-];
 
 export default function Page() {
   const [searchTerm, setSearchTerm] = useState('');
@@ -97,22 +24,6 @@ export default function Page() {
   const [loading, setLoading] = useState(true);
   const [employees, setEmployees] = useState<any[]>([]);
 
-  const getApiUrl = (path: string) => {
-    const envUrl = process.env.NEXT_PUBLIC_API_URL || '';
-    let base = envUrl.trim().replace(/\/+$/, '');
-
-    if (!base.endsWith('/api/v1')) {
-      if (base.endsWith('/api')) {
-        base = `${base}/v1`;
-      } else {
-        base = `${base}/api/v1`;
-      }
-    }
-
-    const cleanPath = path.replace(/^\/+/, '');
-    return `${base}/${cleanPath}`;
-  };
-
   useEffect(() => {
     fetchUsers();
   }, []);
@@ -120,63 +31,83 @@ export default function Page() {
   const fetchUsers = async () => {
     try {
       setLoading(true);
-      const token = getToken();
-      const headers: Record<string, string> = {};
-      if (token) headers['Authorization'] = `Bearer ${token}`;
+      const res = await axiosInstance.get('/users', { params: { limit: 100 } });
+      const data = res.data;
 
-      const url = getApiUrl('users?limit=100');
-      const response = await fetch(url, { headers });
-      const data = await response.json();
-
-      const usersList = Array.isArray(data.data?.users)
+      const usersList = Array.isArray(data?.data?.users)
         ? data.data.users
-        : Array.isArray(data.data)
+        : Array.isArray(data?.data?.items)
+        ? data.data.items
+        : Array.isArray(data?.data)
         ? data.data
-        : Array.isArray(data.users)
-        ? data.users
-        : null;
+        : [];
 
-      if (response.ok && usersList && usersList.length > 0) {
-        const mappedEmployees = usersList.map((user: any) => {
-          const firstName = user.firstName || user.employeeDetails?.firstName || '';
-          const lastName = user.lastName || user.employeeDetails?.lastName || '';
-          const fullName =
-            firstName || lastName
-              ? `${firstName} ${lastName}`.trim()
-              : user.email?.split('@')[0] || 'Employee';
-          const dept = user.department || user.employeeDetails?.department || 'General Staff';
-          const desig = user.designation || user.employeeDetails?.designation || user.role || 'Staff';
+      const mappedEmployees = usersList.map((user: any) => {
+        const firstName = user.firstName || user.employeeDetails?.firstName || '';
+        const lastName = user.lastName || user.employeeDetails?.lastName || '';
+        const fullName =
+          firstName || lastName
+            ? `${firstName} ${lastName}`.trim()
+            : user.name || user.email?.split('@')[0] || 'Employee';
+        const dept = user.department || user.employeeDetails?.department || 'General Staff';
+        const desig = user.designation || user.employeeDetails?.designation || user.role || 'Staff';
 
-          return {
-            id: user._id || user.id,
-            name: fullName,
-            employeeId:
-              user.employeeId ||
-              'EMP-' + (user._id ? user._id.substring(user._id.length - 4).toUpperCase() : '100'),
-            department: dept,
-            designation: desig,
-            phone: user.phone || user.mobile || user.employeeDetails?.mobile || 'N/A',
-            email: user.email,
-            role: user.role || 'Staff',
-            status: user.isActive !== false ? 'active' : 'inactive',
-            dateOfJoining: user.createdAt
-              ? new Date(user.createdAt).toISOString().split('T')[0]
-              : new Date().toISOString().split('T')[0],
-            attendanceSummary: { present: 22, absent: 2, late: 1, totalDays: 25 },
-            leaveBalance: { casual: 12, sick: 7, earned: 15 },
-          };
-        });
-        setEmployees(mappedEmployees);
-      } else {
-        setEmployees(FALLBACK_EMPLOYEES);
-      }
+        return {
+          id: user._id || user.id,
+          name: fullName,
+          employeeId:
+            user.employeeId ||
+            'EMP-' + (user._id ? String(user._id).slice(-4).toUpperCase() : '0000'),
+          department: dept,
+          designation: desig,
+          phone: user.phone || user.mobile || user.employeeDetails?.mobile || 'N/A',
+          email: user.email || '',
+          role: user.role || 'employee',
+          employmentType: user.employmentType || '',
+          status: user.isActive !== false ? ('active' as const) : ('inactive' as const),
+          dateOfJoining: user.createdAt
+            ? new Date(user.createdAt).toISOString().split('T')[0]
+            : '',
+          attendanceSummary: { present: 0, absent: 0, late: 0, totalDays: 0 },
+          leaveBalance: { casual: 0, sick: 0, earned: 0 },
+        };
+      });
+      setEmployees(mappedEmployees);
     } catch (error) {
       console.error('Error fetching users:', error);
-      setEmployees(FALLBACK_EMPLOYEES);
+      setEmployees([]);
     } finally {
       setLoading(false);
     }
   };
+
+  const filteredEmployees = useMemo(() => {
+    const q = searchTerm.trim().toLowerCase();
+    return employees.filter((emp) => {
+      if (
+        q &&
+        !emp.name.toLowerCase().includes(q) &&
+        !emp.employeeId.toLowerCase().includes(q) &&
+        !emp.email.toLowerCase().includes(q)
+      ) {
+        return false;
+      }
+      if (department && emp.department.toLowerCase() !== department.toLowerCase()) return false;
+      if (designation && !emp.designation.toLowerCase().includes(designation.toLowerCase())) return false;
+      if (employmentType && emp.employmentType && emp.employmentType.toLowerCase() !== employmentType.toLowerCase()) return false;
+      if (status && emp.status !== status) return false;
+      return true;
+    });
+  }, [employees, searchTerm, department, designation, employmentType, status]);
+
+  const stats = useMemo(() => {
+    const now = new Date();
+    const monthPrefix = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
+    const active = employees.filter((e) => e.status === 'active').length;
+    const inactive = employees.filter((e) => e.status === 'inactive').length;
+    const newThisMonth = employees.filter((e) => (e.dateOfJoining || '').startsWith(monthPrefix)).length;
+    return { total: employees.length, active, inactive, onLeave: 0, newThisMonth };
+  }, [employees]);
 
   const handleClearFilters = () => {
     setSearchTerm('');
@@ -205,7 +136,7 @@ export default function Page() {
   const handleResetPassword = (id: string) => {
     const employee = employees.find((e) => e.id === id);
     if (employee) {
-      alert(`Password reset link sent to ${employee.email}`);
+      alert(`Use the reset password option in profile for ${employee.email}`);
     }
   };
 
@@ -214,79 +145,38 @@ export default function Page() {
     if (!targetEmp) return;
 
     try {
-      const token = getToken();
-      const headers: Record<string, string> = { 'Content-Type': 'application/json' };
-      if (token) headers['Authorization'] = `Bearer ${token}`;
-
-      const endpoint = targetEmp.status === 'active' ? `users/${id}/deactivate` : `users/${id}/activate`;
-      let res = await fetch(getApiUrl(endpoint), { method: 'PATCH', headers });
-      if (!res.ok) {
-        res = await fetch(getApiUrl(`users/${id}/toggle-status`), { method: 'PATCH', headers });
-      }
-
-      if (res.ok) {
-        fetchUsers();
-      } else {
-        setEmployees((prev) =>
-          prev.map((emp) =>
-            emp.id === id
-              ? { ...emp, status: emp.status === 'active' ? ('inactive' as const) : ('active' as const) }
-              : emp
-          )
-        );
-      }
+      const endpoint = targetEmp.status === 'active' ? `/users/${id}/deactivate` : `/users/${id}/activate`;
+      await axiosInstance.patch(endpoint);
+      await fetchUsers();
     } catch (error) {
-      setEmployees((prev) =>
-        prev.map((emp) =>
-          emp.id === id
-            ? { ...emp, status: emp.status === 'active' ? ('inactive' as const) : ('active' as const) }
-            : emp
-        )
-      );
+      console.error('Failed to toggle user status:', error);
     }
   };
 
   const handleDelete = async (id: string) => {
     if (!confirm('Are you sure you want to delete this employee?')) return;
     try {
-      const token = getToken();
-      const headers: Record<string, string> = {};
-      if (token) headers['Authorization'] = `Bearer ${token}`;
-
-      const res = await fetch(getApiUrl(`users/${id}`), { method: 'DELETE', headers });
-      if (res.ok) {
-        fetchUsers();
-      } else {
-        setEmployees((prev) => prev.filter((emp) => emp.id !== id));
-      }
+      await axiosInstance.delete(`/users/${id}`);
+      await fetchUsers();
     } catch (error) {
-      setEmployees((prev) => prev.filter((emp) => emp.id !== id));
+      console.error('Failed to delete employee:', error);
     }
   };
 
-  const handleFormSubmit = (data: any) => {
-    if (editingEmployee) {
-      setEmployees(employees.map(emp => 
-        emp.id === editingEmployee.id ? { ...emp, ...data } : emp
-      ));
-    } else {
-      const newEmployee = {
-        id: Date.now().toString(),
-        ...data,
-        status: 'active' as const,
-        attendanceSummary: { present: 0, absent: 0, late: 0, totalDays: 0 },
-        leaveBalance: { casual: 0, sick: 0, earned: 0 },
-      };
-      setEmployees([...employees, newEmployee]);
+  const handleFormSubmit = async (data: any) => {
+    try {
+      if (editingEmployee) {
+        await axiosInstance.put(`/users/${editingEmployee.id}`, data);
+      } else {
+        await axiosInstance.post('/users/dashboard/create', data);
+      }
+      await fetchUsers();
+    } catch (error) {
+      console.error('Failed to save employee:', error);
+    } finally {
+      setIsFormModalOpen(false);
+      setEditingEmployee(null);
     }
-    setIsFormModalOpen(false);
-    setEditingEmployee(null);
-  };
-
-  const handleBulkUpload = async (file: File) => {
-    // The upload is now handled by the BulkUploadModal component directly
-    // This function is kept for compatibility but can be removed
-    await fetchUsers();
   };
 
   return (
@@ -316,7 +206,13 @@ export default function Page() {
       </div>
 
       {/* Employee Status Insights */}
-      <EmployeeStatusInsights />
+      <EmployeeStatusInsights
+        total={stats.total}
+        active={stats.active}
+        inactive={stats.inactive}
+        onLeave={stats.onLeave}
+        newThisMonth={stats.newThisMonth}
+      />
 
       {/* Filters & Search */}
       <div className="bg-white dark:bg-zinc-900 rounded-xl border border-zinc-200 dark:border-zinc-800 p-4">
@@ -337,14 +233,18 @@ export default function Page() {
 
       {/* Employees Table */}
       <div className="bg-white dark:bg-zinc-900 rounded-xl border border-zinc-200 dark:border-zinc-800 p-4">
-        <EmployeeTable
-          employees={employees}
-          onView={handleView}
-          onEdit={handleEdit}
-          onResetPassword={handleResetPassword}
-          onToggleStatus={handleToggleStatus}
-          onDelete={handleDelete}
-        />
+        {loading ? (
+          <div className="py-12 text-center text-sm text-zinc-500">Loading employees...</div>
+        ) : (
+          <EmployeeTable
+            employees={filteredEmployees}
+            onView={handleView}
+            onEdit={handleEdit}
+            onResetPassword={handleResetPassword}
+            onToggleStatus={handleToggleStatus}
+            onDelete={handleDelete}
+          />
+        )}
       </div>
 
       {/* Profile Modal */}

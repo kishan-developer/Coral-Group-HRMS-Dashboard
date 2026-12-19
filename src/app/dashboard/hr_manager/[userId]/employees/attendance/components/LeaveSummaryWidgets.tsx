@@ -2,7 +2,23 @@
 
 import { Calendar, Clock, TrendingUp } from 'lucide-react';
 
-export default function LeaveSummaryWidgets() {
+interface LeaveSummaryWidgetsProps {
+  clTotal?: number;
+  clUsed?: number;
+  clRemaining?: number;
+  plTotal?: number;
+  plUsed?: number;
+  plRemaining?: number;
+}
+
+export default function LeaveSummaryWidgets({
+  clTotal = 0,
+  clUsed = 0,
+  clRemaining = 0,
+  plTotal = 0,
+  plUsed = 0,
+  plRemaining = 0,
+}: LeaveSummaryWidgetsProps) {
   return (
     <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
       {/* CL Stats */}
@@ -13,8 +29,8 @@ export default function LeaveSummaryWidgets() {
           </div>
           <span className="text-xs font-medium text-zinc-500 dark:text-zinc-400">CL Total</span>
         </div>
-        <div className="text-2xl font-bold text-zinc-900 dark:text-zinc-100">12</div>
-        <div className="text-xs text-zinc-500 mt-1">Per year</div>
+        <div className="text-2xl font-bold text-zinc-900 dark:text-zinc-100">{clTotal}</div>
+        <div className="text-xs text-zinc-500 mt-1">Allocated</div>
       </div>
 
       <div className="bg-white dark:bg-zinc-900 rounded-lg border border-zinc-200 dark:border-zinc-800 p-4">
@@ -24,7 +40,7 @@ export default function LeaveSummaryWidgets() {
           </div>
           <span className="text-xs font-medium text-zinc-500 dark:text-zinc-400">CL Used</span>
         </div>
-        <div className="text-2xl font-bold text-zinc-900 dark:text-zinc-100">5</div>
+        <div className="text-2xl font-bold text-zinc-900 dark:text-zinc-100">{clUsed}</div>
         <div className="text-xs text-zinc-500 mt-1">This year</div>
       </div>
 
@@ -35,7 +51,7 @@ export default function LeaveSummaryWidgets() {
           </div>
           <span className="text-xs font-medium text-zinc-500 dark:text-zinc-400">CL Balance</span>
         </div>
-        <div className="text-2xl font-bold text-green-600 dark:text-green-400">7</div>
+        <div className="text-2xl font-bold text-green-600 dark:text-green-400">{clRemaining}</div>
         <div className="text-xs text-zinc-500 mt-1">Remaining</div>
       </div>
 
@@ -47,8 +63,8 @@ export default function LeaveSummaryWidgets() {
           </div>
           <span className="text-xs font-medium text-zinc-500 dark:text-zinc-400">PL Total</span>
         </div>
-        <div className="text-2xl font-bold text-zinc-900 dark:text-zinc-100">15</div>
-        <div className="text-xs text-zinc-500 mt-1">Per year</div>
+        <div className="text-2xl font-bold text-zinc-900 dark:text-zinc-100">{plTotal}</div>
+        <div className="text-xs text-zinc-500 mt-1">Allocated</div>
       </div>
 
       <div className="bg-white dark:bg-zinc-900 rounded-lg border border-zinc-200 dark:border-zinc-800 p-4">
@@ -58,7 +74,7 @@ export default function LeaveSummaryWidgets() {
           </div>
           <span className="text-xs font-medium text-zinc-500 dark:text-zinc-400">PL Used</span>
         </div>
-        <div className="text-2xl font-bold text-zinc-900 dark:text-zinc-100">8</div>
+        <div className="text-2xl font-bold text-zinc-900 dark:text-zinc-100">{plUsed}</div>
         <div className="text-xs text-zinc-500 mt-1">This year</div>
       </div>
 
@@ -69,7 +85,7 @@ export default function LeaveSummaryWidgets() {
           </div>
           <span className="text-xs font-medium text-zinc-500 dark:text-zinc-400">PL Balance</span>
         </div>
-        <div className="text-2xl font-bold text-green-600 dark:text-green-400">7</div>
+        <div className="text-2xl font-bold text-green-600 dark:text-green-400">{plRemaining}</div>
         <div className="text-xs text-zinc-500 mt-1">Remaining</div>
       </div>
     </div>

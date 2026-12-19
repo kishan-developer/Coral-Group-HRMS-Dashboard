@@ -1,14 +1,15 @@
 'use client';
 
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useCallback } from 'react';
+import { useParams } from 'next/navigation';
 import {
   BookOpen,
   Plus,
   Search,
   Eye,
   ThumbsUp,
-  FileText,
   CheckCircle2,
+  AlertCircle,
   X,
   Trash2,
 } from 'lucide-react';
@@ -16,141 +17,164 @@ import { Card, CardContent } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import { getToken } from '@/lib/auth';
+import axiosInstance from '@/lib/axiosInstance';
+import { useAppSelector } from '@/store/hooks';
 
 interface Article {
-  _id?: string;
-  id?: string;
+  _id: string;
+  id: string;
+  articleId?: string;
   title: string;
   content?: string;
   category: string;
   tags?: string[];
   author: string;
-  views?: number;
-  helpfulCount?: number;
-  isPublished?: boolean;
+  views: number;
+  helpfulCount: number;
+  isPublished: boolean;
   createdAt: string;
 }
 
 export default function KnowledgeBasePage() {
-  const BACKEND_URL = (process.env.NEXT_PUBLIC_API_URL || '').replace(/\/api\/v1\/?$/, '');
+  const params = useParams();
+  const { user } = useAppSelector((state) => state.auth);
+
   const [articles, setArticles] = useState<Article[]>([]);
   const [loading, setLoading] = useState(true);
   const [searchQuery, setSearchQuery] = useState('');
   const [categoryFilter, setCategoryFilter] = useState<string>('All');
   const [showCreateModal, setShowCreateModal] = useState(false);
+  const [submitting, setSubmitting] = useState(false);
   const [toast, setToast] = useState<{ message: string; type: 'success' | 'error' } | null>(null);
 
   const [modalData, setModalData] = useState({
     title: '',
     content: '',
     category: 'Account Settings',
-    author: 'Bhardwaj Kishan',
   });
 
-  useEffect(() => {
-    fetchKnowledgeBase();
-  }, []);
-
-  const fetchKnowledgeBase = async () => {
-    try {
-      const token = getToken();
-      const response = await fetch(`${BACKEND_URL}/api/v1/support/knowledge-base`, {
-        headers: { Authorization: `Bearer ${token}` },
-      });
-      const data = await response.json();
-      if (data.success && Array.isArray(data.data) && data.data.length > 0) {
-        setArticles(
-          data.data.map((item: any) => ({
-            _id: item._id,
-            id: item._id,
-            title: item.title,
-            content: item.content,
-            category: item.category || 'General',
-            tags: item.tags || [],
-            author: item.author?.firstName ? `${item.author.firstName} ${item.author.lastName}` : (item.author || 'Support Admin'),
-            views: item.views || 0,
-            helpfulCount: item.helpfulCount || 0,
-            isPublished: item.isPublished ?? true,
-            createdAt: item.createdAt ? new Date(item.createdAt).toLocaleDateString() : 'Today',
-          }))
-        );
-      } else {
-        const mock: Article[] = [
-          { id: 'KB-001', title: 'How to reset your password and security credentials', category: 'Account Settings', tags: ['password', 'security'], author: 'John Doe', views: 1250, helpfulCount: 89, isPublished: true, createdAt: '2026-08-20' },
-          { id: 'KB-002', title: 'Submit a leave request & PTO balance guide', category: 'Leave', tags: ['leave', 'requests'], author: 'Jane Smith', views: 987, helpfulCount: 76, isPublished: true, createdAt: '2026-08-19' },
-          { id: 'KB-003', title: 'Understanding Indian TDS deductions & your payslip', category: 'Payroll', tags: ['payroll', 'salary'], author: 'Mike Wilson', views: 856, helpfulCount: 65, isPublished: true, createdAt: '2026-08-18' },
-          { id: 'KB-004', title: 'Mobile app biometric check-in installation guide', category: 'Mobile App', tags: ['mobile', 'installation'], author: 'Sarah Davis', views: 743, helpfulCount: 58, isPublished: true, createdAt: '2026-08-17' },
-        ];
-        setArticles(mock);
+  const getCurrentUserId = useCallback((): string => {
+    const paramId = typeof params?.userId === 'string' ? params.userId : '';
+    if (paramId) return paramId;
+    if (user?.id) return user.id;
+    if (typeof window !== 'undefined') {
+      try {
+        const stored = localStorage.getItem('user');
+        if (stored) {
+          const parsed = JSON.parse(stored);
+          return parsed.id || parsed._id || parsed.email || '';
+        }
+      } catch {
+        return '';
       }
-    } catch (error) {
-      console.error('Failed to fetch knowledge base:', error);
-    } finally {
-      setLoading(false);
     }
-  };
+    return '';
+  }, [params?.userId, user?.id]);
 
   const showToast = (message: string, type: 'success' | 'error') => {
     setToast({ message, type });
     setTimeout(() => setToast(null), 3000);
   };
 
+  const fetchKnowledgeBase = useCallback(async () => {
+    setLoading(true);
+    try {
+      const response = await axiosInstance.get('/support/knowledge-base');
+      const data = response.data;
+      if (data?.success && Array.isArray(data.data)) {
+        setArticles(
+          data.data.map((item: any) => ({
+            _id: item._id,
+            id: item._id || item.articleId,
+            articleId: item.articleId,
+            title: item.title || '',
+            content: item.content,
+            category: item.category || 'General',
+            tags: item.tags || [],
+            author: item.author?.firstName
+              ? `${item.author.firstName} ${item.author.lastName || ''}`.trim()
+              : typeof item.author === 'string' && item.author
+              ? item.author
+              : '—',
+            views: Number(item.views ?? 0),
+            helpfulCount: Number(item.helpfulCount ?? 0),
+            isPublished: Boolean(item.isPublished ?? true),
+            createdAt: item.createdAt ? new Date(item.createdAt).toLocaleDateString() : '—',
+          }))
+        );
+      } else {
+        setArticles([]);
+      }
+    } catch (error) {
+      console.error('Failed to fetch knowledge base:', error);
+      setArticles([]);
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    fetchKnowledgeBase();
+  }, [fetchKnowledgeBase]);
+
   const handleDeleteArticle = async (article: Article) => {
     try {
-      const token = getToken();
-      if (article._id) {
-        await fetch(`${BACKEND_URL}/api/v1/support/knowledge-base/${article._id}`, {
-          method: 'DELETE',
-          headers: { Authorization: `Bearer ${token}` },
-        });
+      const response = await axiosInstance.delete(`/support/knowledge-base/${article._id}`);
+      if (response.data?.success) {
+        setArticles((prev) => prev.filter((a) => a._id !== article._id));
+        showToast('Knowledge article deleted', 'success');
+      } else {
+        showToast(response.data?.message || 'Failed to delete article', 'error');
       }
-    } catch (e) {
-      console.error('Failed to delete article:', e);
+    } catch (error: any) {
+      console.error('Failed to delete article:', error);
+      showToast(
+        error?.response?.data?.error?.message ||
+          error?.response?.data?.message ||
+          'Failed to delete article',
+        'error'
+      );
     }
-    setArticles((prev) => prev.filter((a) => a.id !== article.id && a._id !== article._id));
-    showToast('Knowledge article deleted', 'success');
   };
 
   const handleCreateArticle = async (e: React.FormEvent) => {
     e.preventDefault();
+    setSubmitting(true);
     try {
-      const token = getToken();
-      const response = await fetch(`${BACKEND_URL}/api/v1/support/knowledge-base`, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${token}`,
-        },
-        body: JSON.stringify(modalData),
+      const response = await axiosInstance.post('/support/knowledge-base', {
+        ...modalData,
+        author: getCurrentUserId(),
+        isPublished: true,
       });
-      const data = await response.json();
-      if (response.ok && data.success) {
+      if (response.data?.success) {
         showToast('Knowledge article published!', 'success');
-        fetchKnowledgeBase();
         setShowCreateModal(false);
+        setModalData({ title: '', content: '', category: 'Account Settings' });
+        await fetchKnowledgeBase();
       } else {
-        const newA: Article = {
-          id: `KB-${Math.floor(100 + Math.random() * 900)}`,
-          title: modalData.title,
-          category: modalData.category,
-          author: modalData.author,
-          views: 1,
-          helpfulCount: 0,
-          isPublished: true,
-          createdAt: new Date().toISOString().split('T')[0],
-        };
-        setArticles([newA, ...articles]);
-        setShowCreateModal(false);
-        showToast('Knowledge article added!', 'success');
+        showToast(response.data?.message || 'Failed to publish article', 'error');
       }
-    } catch (error) {
+    } catch (error: any) {
       console.error('Failed to publish article:', error);
+      showToast(
+        error?.response?.data?.error?.message ||
+          error?.response?.data?.message ||
+          'Failed to publish article',
+        'error'
+      );
+    } finally {
+      setSubmitting(false);
     }
   };
 
+  const categories = Array.from(
+    new Set(['All', 'Account Settings', 'Leave', 'Payroll', 'Mobile App', ...articles.map((a) => a.category)])
+  );
+
   const filteredArticles = articles.filter((a) => {
-    const matchesSearch = a.title.toLowerCase().includes(searchQuery.toLowerCase());
+    const matchesSearch =
+      a.title.toLowerCase().includes(searchQuery.toLowerCase()) ||
+      (a.content || '').toLowerCase().includes(searchQuery.toLowerCase());
     const matchesCategory = categoryFilter === 'All' || a.category === categoryFilter;
     return matchesSearch && matchesCategory;
   });
@@ -164,7 +188,11 @@ export default function KnowledgeBasePage() {
             toast.type === 'success' ? 'bg-[#94cb3d]' : 'bg-red-600'
           }`}
         >
-          <CheckCircle2 className="h-4 w-4" />
+          {toast.type === 'success' ? (
+            <CheckCircle2 className="h-4 w-4" />
+          ) : (
+            <AlertCircle className="h-4 w-4" />
+          )}
           <span>{toast.message}</span>
         </div>
       )}
@@ -207,7 +235,7 @@ export default function KnowledgeBasePage() {
         </div>
 
         <div className="flex items-center gap-2 overflow-x-auto scrollbar-none w-full sm:w-auto justify-end">
-          {['All', 'Account Settings', 'Leave', 'Payroll', 'Mobile App'].map((cat) => (
+          {categories.map((cat) => (
             <button
               key={cat}
               onClick={() => setCategoryFilter(cat)}
@@ -224,45 +252,66 @@ export default function KnowledgeBasePage() {
       </div>
 
       {/* Articles Grid */}
-      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
-        {filteredArticles.map((article) => (
-          <Card key={article.id || article._id} className="rounded-xl hover:shadow-md transition-all border-zinc-200/80 dark:border-zinc-800">
-            <CardContent className="p-5 space-y-3">
-              <div className="flex items-center justify-between">
-                <Badge variant="secondary" className="text-[10px]">
-                  {article.category}
-                </Badge>
-                <div className="flex items-center gap-2">
-                  <span className="text-[10px] font-mono text-zinc-400">{article.createdAt}</span>
-                  <button
-                    onClick={() => handleDeleteArticle(article)}
-                    className="text-zinc-400 hover:text-red-600 transition-colors"
-                    title="Delete Article"
-                  >
-                    <Trash2 className="h-3.5 w-3.5" />
-                  </button>
+      {loading ? (
+        <Card className="rounded-xl border-zinc-200/80 dark:border-zinc-800">
+          <CardContent className="p-12 text-center text-xs font-medium text-zinc-500">
+            Loading knowledge base articles from backend...
+          </CardContent>
+        </Card>
+      ) : filteredArticles.length === 0 ? (
+        <Card className="rounded-xl border-zinc-200/80 dark:border-zinc-800">
+          <CardContent className="p-12 text-center">
+            <BookOpen className="h-10 w-10 text-zinc-300 dark:text-zinc-700 mx-auto mb-3" />
+            <p className="text-sm font-medium text-zinc-500">No knowledge base articles found</p>
+          </CardContent>
+        </Card>
+      ) : (
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
+          {filteredArticles.map((article) => (
+            <Card key={article._id} className="rounded-xl hover:shadow-md transition-all border-zinc-200/80 dark:border-zinc-800">
+              <CardContent className="p-5 space-y-3">
+                <div className="flex items-center justify-between">
+                  <Badge variant="secondary" className="text-[10px]">
+                    {article.category}
+                  </Badge>
+                  <div className="flex items-center gap-2">
+                    <span className="text-[10px] font-mono text-zinc-400">{article.createdAt}</span>
+                    <button
+                      onClick={() => handleDeleteArticle(article)}
+                      className="text-zinc-400 hover:text-red-600 transition-colors cursor-pointer"
+                      title="Delete Article"
+                    >
+                      <Trash2 className="h-3.5 w-3.5" />
+                    </button>
+                  </div>
                 </div>
-              </div>
 
-              <h3 className="text-xs font-bold text-zinc-900 dark:text-zinc-50 leading-snug line-clamp-2">
-                {article.title}
-              </h3>
+                <h3 className="text-xs font-bold text-zinc-900 dark:text-zinc-50 leading-snug line-clamp-2">
+                  {article.title}
+                </h3>
 
-              <div className="flex items-center justify-between text-xs text-zinc-500 pt-2 border-t border-zinc-100 dark:border-zinc-800">
-                <span className="flex items-center gap-3">
-                  <span className="flex items-center gap-1">
-                    <Eye className="h-3.5 w-3.5 text-[#94cb3d]" /> {article.views || 100}
+                {article.content && (
+                  <p className="text-xs text-zinc-500 dark:text-zinc-400 line-clamp-2">
+                    {article.content}
+                  </p>
+                )}
+
+                <div className="flex items-center justify-between text-xs text-zinc-500 pt-2 border-t border-zinc-100 dark:border-zinc-800">
+                  <span className="flex items-center gap-3">
+                    <span className="flex items-center gap-1">
+                      <Eye className="h-3.5 w-3.5 text-[#94cb3d]" /> {article.views}
+                    </span>
+                    <span className="flex items-center gap-1">
+                      <ThumbsUp className="h-3.5 w-3.5 text-blue-500" /> {article.helpfulCount}
+                    </span>
                   </span>
-                  <span className="flex items-center gap-1">
-                    <ThumbsUp className="h-3.5 w-3.5 text-blue-500" /> {article.helpfulCount || 10}
-                  </span>
-                </span>
-                <span className="font-semibold text-zinc-700 dark:text-zinc-300">{article.author}</span>
-              </div>
-            </CardContent>
-          </Card>
-        ))}
-      </div>
+                  <span className="font-semibold text-zinc-700 dark:text-zinc-300">{article.author}</span>
+                </div>
+              </CardContent>
+            </Card>
+          ))}
+        </div>
+      )}
 
       {/* Create Modal */}
       {showCreateModal && (
@@ -322,8 +371,8 @@ export default function KnowledgeBasePage() {
                 <Button type="button" variant="outline" size="sm" onClick={() => setShowCreateModal(false)}>
                   Cancel
                 </Button>
-                <Button type="submit" size="sm" className="bg-[#94cb3d] text-white">
-                  Publish Article
+                <Button type="submit" size="sm" disabled={submitting} className="bg-[#94cb3d] text-white">
+                  {submitting ? 'Publishing...' : 'Publish Article'}
                 </Button>
               </div>
             </form>
@@ -333,4 +382,3 @@ export default function KnowledgeBasePage() {
     </div>
   );
 }
-

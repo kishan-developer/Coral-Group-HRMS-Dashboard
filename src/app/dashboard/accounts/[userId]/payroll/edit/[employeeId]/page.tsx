@@ -3,6 +3,7 @@
 import { useState, useEffect } from 'react';
 import { useParams, useRouter } from 'next/navigation';
 import { ArrowLeft, Save } from 'lucide-react';
+import axiosInstance from '@/lib/axiosInstance';
 
 interface PayrollEntry {
   id: string;
@@ -12,32 +13,63 @@ interface PayrollEntry {
   basicSalary: number;
   deductions: number;
   netSalary: number;
-  status: 'pending' | 'processed' | 'approved';
+  bankName: string;
+  bankAccountNumber: string;
+  bankIfscCode: string;
 }
 
 export default function EmployeePayrollEdit() {
   const params = useParams();
   const router = useRouter();
-  const userId = params.userId as string;
   const employeeId = params.employeeId as string;
 
-  const [payrollData, setPayrollData] = useState<Partial<PayrollEntry>>({});
+  const [payrollData, setPayrollData] = useState<PayrollEntry | null>(null);
+  const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
+  const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
-    // Simulate fetching employee data
-    const mockData: PayrollEntry = {
-      id: employeeId,
-      employeeId: 'EMP001',
-      name: 'John Smith',
-      department: 'Engineering',
-      basicSalary: 80000,
-      deductions: 12000,
-      netSalary: 68000,
-      status: 'processed',
-    };
-    setPayrollData(mockData);
+    fetchEmployee();
   }, [employeeId]);
+
+  const fetchEmployee = async () => {
+    setLoading(true);
+    setError(null);
+    try {
+      const isMongoId = /^[a-fA-F0-9]{24}$/.test(employeeId);
+      const url = isMongoId ? `/employees/${employeeId}` : `/employees/employee-id/${employeeId}`;
+      const res = await axiosInstance.get(url);
+      const emp = res.data?.data;
+
+      if (!emp) {
+        setError('Employee record not found.');
+        return;
+      }
+
+      const salary = Number(emp.salary) || 0;
+      const pf = emp.pfNumber && salary > 0 ? Math.round(salary * 0.12) : 0;
+      const esi = emp.esiNumber && salary > 0 ? Math.round(salary * 0.0075) : 0;
+      const deductions = pf + esi;
+
+      setPayrollData({
+        id: emp._id,
+        employeeId: emp.employeeId || emp._id,
+        name: `${emp.firstName || ''} ${emp.lastName || ''}`.trim() || emp.email || 'Employee',
+        department: emp.department || 'Unassigned',
+        basicSalary: salary,
+        deductions,
+        netSalary: Math.max(0, salary - deductions),
+        bankName: emp.bankName || '',
+        bankAccountNumber: emp.bankAccountNumber || '',
+        bankIfscCode: emp.bankIfscCode || '',
+      });
+    } catch (err) {
+      console.error('Error loading employee payroll:', err);
+      setError('Failed to load employee payroll record.');
+    } finally {
+      setLoading(false);
+    }
+  };
 
   const formatCurrency = (amount: number) => {
     return new Intl.NumberFormat('en-IN', {
@@ -48,25 +80,59 @@ export default function EmployeePayrollEdit() {
   };
 
   const handleSave = async () => {
+    if (!payrollData) return;
     setSaving(true);
-    // Simulate saving
-    setTimeout(() => {
-      setSaving(false);
+    setError(null);
+    try {
+      await Promise.all([
+        axiosInstance.put(`/employees/${payrollData.id}`, {
+          salary: payrollData.basicSalary,
+          bankName: payrollData.bankName,
+          bankAccountNumber: payrollData.bankAccountNumber,
+          bankIfscCode: payrollData.bankIfscCode,
+        }),
+        axiosInstance.put(`/payroll/salary/${payrollData.id}`, {
+          basicSalary: payrollData.basicSalary,
+          deductions: payrollData.deductions,
+          netSalary: payrollData.netSalary,
+        }),
+      ]);
       router.back();
-    }, 1000);
-  };
-
-  const handleCalculate = () => {
-    if (payrollData.basicSalary && payrollData.deductions) {
-      setPayrollData({
-        ...payrollData,
-        netSalary: payrollData.basicSalary - payrollData.deductions,
-      });
+    } catch (err) {
+      console.error('Error updating salary structure:', err);
+      setError('Failed to save payroll changes.');
+    } finally {
+      setSaving(false);
     }
   };
 
-  if (!payrollData.id) {
-    return <div className="p-8">Loading...</div>;
+  const handleCalculate = () => {
+    if (!payrollData) return;
+    setPayrollData({
+      ...payrollData,
+      netSalary: Math.max(0, payrollData.basicSalary - payrollData.deductions),
+    });
+  };
+
+  if (loading) {
+    return <div className="p-8 text-sm text-zinc-500">Loading employee payroll...</div>;
+  }
+
+  if (!payrollData) {
+    return (
+      <div className="p-8 space-y-4">
+        <button
+          onClick={() => router.back()}
+          className="flex items-center gap-2 text-[#94cb3d] hover:text-[#7ab52f]"
+        >
+          <ArrowLeft className="w-4 h-4" />
+          Back to Payroll
+        </button>
+        <div className="bg-white dark:bg-zinc-800 rounded-lg border border-zinc-200 dark:border-zinc-700 p-8 text-center text-sm text-zinc-500">
+          {error || 'No employee payroll record found.'}
+        </div>
+      </div>
+    );
   }
 
   return (
@@ -81,33 +147,39 @@ export default function EmployeePayrollEdit() {
 
       <div className="bg-white dark:bg-zinc-800 rounded-lg border border-zinc-200 dark:border-zinc-700 p-6 max-w-2xl">
         <h1 className="text-2xl font-bold text-zinc-900 dark:text-zinc-50 mb-6">Edit Payroll Entry</h1>
-        
+
+        {error && (
+          <div className="mb-4 p-3 rounded-md bg-red-50 dark:bg-red-900/20 text-red-600 dark:text-red-400 text-sm">
+            {error}
+          </div>
+        )}
+
         <div className="space-y-6">
           <div>
             <label className="block text-sm font-medium text-zinc-700 dark:text-zinc-300 mb-2">Employee Name</label>
             <input
               type="text"
-              value={payrollData.name || ''}
+              value={payrollData.name}
               disabled
               className="w-full px-4 py-2 border border-zinc-300 dark:border-zinc-600 rounded-md bg-zinc-100 dark:bg-zinc-700 text-zinc-900 dark:text-zinc-50"
             />
           </div>
-          
+
           <div>
             <label className="block text-sm font-medium text-zinc-700 dark:text-zinc-300 mb-2">Employee ID</label>
             <input
               type="text"
-              value={payrollData.employeeId || ''}
+              value={payrollData.employeeId}
               disabled
               className="w-full px-4 py-2 border border-zinc-300 dark:border-zinc-600 rounded-md bg-zinc-100 dark:bg-zinc-700 text-zinc-900 dark:text-zinc-50"
             />
           </div>
-          
+
           <div>
             <label className="block text-sm font-medium text-zinc-700 dark:text-zinc-300 mb-2">Department</label>
             <input
               type="text"
-              value={payrollData.department || ''}
+              value={payrollData.department}
               disabled
               className="w-full px-4 py-2 border border-zinc-300 dark:border-zinc-600 rounded-md bg-zinc-100 dark:bg-zinc-700 text-zinc-900 dark:text-zinc-50"
             />
@@ -117,47 +189,65 @@ export default function EmployeePayrollEdit() {
             <label className="block text-sm font-medium text-zinc-700 dark:text-zinc-300 mb-2">Basic Salary</label>
             <input
               type="number"
-              value={payrollData.basicSalary || ''}
+              value={payrollData.basicSalary}
               onChange={(e) => setPayrollData({ ...payrollData, basicSalary: Number(e.target.value) })}
               className="w-full px-4 py-2 border border-zinc-300 dark:border-zinc-600 rounded-md bg-white dark:bg-zinc-700 text-zinc-900 dark:text-zinc-50 focus:outline-none focus:ring-2 focus:ring-[#94cb3d]"
             />
           </div>
-          
+
           <div>
             <label className="block text-sm font-medium text-zinc-700 dark:text-zinc-300 mb-2">Deductions</label>
             <input
               type="number"
-              value={payrollData.deductions || ''}
+              value={payrollData.deductions}
               onChange={(e) => setPayrollData({ ...payrollData, deductions: Number(e.target.value) })}
               className="w-full px-4 py-2 border border-zinc-300 dark:border-zinc-600 rounded-md bg-white dark:bg-zinc-700 text-zinc-900 dark:text-zinc-50 focus:outline-none focus:ring-2 focus:ring-[#94cb3d]"
             />
           </div>
-          
+
           <button
+            type="button"
             onClick={handleCalculate}
             className="w-full px-4 py-2 bg-indigo-600 text-white rounded-md hover:bg-indigo-700 transition-colors"
           >
             Calculate Net Salary
           </button>
-          
+
           <div>
             <label className="block text-sm font-medium text-zinc-700 dark:text-zinc-300 mb-2">Net Salary</label>
             <p className="text-2xl font-bold text-[#94cb3d]">
-              {payrollData.netSalary ? formatCurrency(payrollData.netSalary) : 'Not calculated'}
+              {formatCurrency(payrollData.netSalary)}
             </p>
           </div>
 
-          <div>
-            <label className="block text-sm font-medium text-zinc-700 dark:text-zinc-300 mb-2">Status</label>
-            <select
-              value={payrollData.status}
-              onChange={(e) => setPayrollData({ ...payrollData, status: e.target.value as 'pending' | 'processed' | 'approved' })}
-              className="w-full px-4 py-2 border border-zinc-300 dark:border-zinc-600 rounded-md bg-white dark:bg-zinc-700 text-zinc-900 dark:text-zinc-50 focus:outline-none focus:ring-2 focus:ring-[#94cb3d]"
-            >
-              <option value="pending">Pending</option>
-              <option value="processed">Processed</option>
-              <option value="approved">Approved</option>
-            </select>
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+            <div>
+              <label className="block text-sm font-medium text-zinc-700 dark:text-zinc-300 mb-2">Bank Name</label>
+              <input
+                type="text"
+                value={payrollData.bankName}
+                onChange={(e) => setPayrollData({ ...payrollData, bankName: e.target.value })}
+                className="w-full px-4 py-2 border border-zinc-300 dark:border-zinc-600 rounded-md bg-white dark:bg-zinc-700 text-zinc-900 dark:text-zinc-50 focus:outline-none focus:ring-2 focus:ring-[#94cb3d]"
+              />
+            </div>
+            <div>
+              <label className="block text-sm font-medium text-zinc-700 dark:text-zinc-300 mb-2">Account Number</label>
+              <input
+                type="text"
+                value={payrollData.bankAccountNumber}
+                onChange={(e) => setPayrollData({ ...payrollData, bankAccountNumber: e.target.value })}
+                className="w-full px-4 py-2 border border-zinc-300 dark:border-zinc-600 rounded-md bg-white dark:bg-zinc-700 text-zinc-900 dark:text-zinc-50 focus:outline-none focus:ring-2 focus:ring-[#94cb3d]"
+              />
+            </div>
+            <div>
+              <label className="block text-sm font-medium text-zinc-700 dark:text-zinc-300 mb-2">IFSC Code</label>
+              <input
+                type="text"
+                value={payrollData.bankIfscCode}
+                onChange={(e) => setPayrollData({ ...payrollData, bankIfscCode: e.target.value })}
+                className="w-full px-4 py-2 border border-zinc-300 dark:border-zinc-600 rounded-md bg-white dark:bg-zinc-700 text-zinc-900 dark:text-zinc-50 focus:outline-none focus:ring-2 focus:ring-[#94cb3d]"
+              />
+            </div>
           </div>
         </div>
 

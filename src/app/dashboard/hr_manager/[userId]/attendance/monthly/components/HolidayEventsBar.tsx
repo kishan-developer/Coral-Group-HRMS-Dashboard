@@ -1,7 +1,9 @@
 'use client';
 
+import { useEffect, useState } from 'react';
 import Card from '@/components/ui/Card/Card';
 import { Calendar, Flag, Building2 } from 'lucide-react';
+import axiosInstance from '@/lib/axiosInstance';
 
 interface HolidayEvent {
   id: string;
@@ -11,12 +13,38 @@ interface HolidayEvent {
 }
 
 export default function HolidayEventsBar() {
-  const holidayEvents: HolidayEvent[] = [
-    { id: '1', name: 'New Year Day', date: 'Jan 1', type: 'National' },
-    { id: '2', name: 'Republic Day', date: 'Jan 26', type: 'National' },
-    { id: '3', name: 'Company Foundation Day', date: 'Jan 15', type: 'Company' },
-    { id: '4', name: 'Restricted Holiday', date: 'Jan 20', type: 'Restricted' },
-  ];
+  const [holidayEvents, setHolidayEvents] = useState<HolidayEvent[]>([]);
+
+  useEffect(() => {
+    let mounted = true;
+    axiosInstance
+      .get('/leaves/holidays')
+      .then((res) => {
+        if (!mounted) return;
+        const rows = res.data?.data?.holidays || (Array.isArray(res.data?.data) ? res.data.data : []);
+        setHolidayEvents(
+          rows.map((h: any, idx: number) => {
+            const rawType = String(h.type || 'Company');
+            const normalized: HolidayEvent['type'] =
+              rawType === 'National' || rawType === 'Restricted' ? rawType : 'Company';
+            return {
+              id: String(h._id || h.id || idx),
+              name: h.name || h.title || 'Holiday',
+              date: h.date
+                ? new Date(h.date).toLocaleDateString('en-IN', { month: 'short', day: 'numeric' })
+                : '—',
+              type: normalized,
+            };
+          })
+        );
+      })
+      .catch(() => {
+        if (mounted) setHolidayEvents([]);
+      });
+    return () => {
+      mounted = false;
+    };
+  }, []);
 
   const getTypeIcon = (type: HolidayEvent['type']) => {
     switch (type) {
@@ -49,29 +77,33 @@ export default function HolidayEventsBar() {
         </h3>
       </div>
 
-      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
-        {holidayEvents.map((event) => (
-          <div
-            key={event.id}
-            className="flex items-start gap-3 p-3 bg-zinc-50 dark:bg-zinc-800/50 rounded-lg border border-zinc-200 dark:border-zinc-700 hover:border-[#94cb3d] transition-colors"
-          >
-            <div className={`flex h-8 w-8 items-center justify-center rounded-lg ${getTypeColor(event.type)}`}>
-              {getTypeIcon(event.type)}
+      {holidayEvents.length === 0 ? (
+        <p className="text-sm text-zinc-400 text-center py-6">No holidays configured.</p>
+      ) : (
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
+          {holidayEvents.map((event) => (
+            <div
+              key={event.id}
+              className="flex items-start gap-3 p-3 bg-zinc-50 dark:bg-zinc-800/50 rounded-lg border border-zinc-200 dark:border-zinc-700 hover:border-[#94cb3d] transition-colors"
+            >
+              <div className={`flex h-8 w-8 items-center justify-center rounded-lg ${getTypeColor(event.type)}`}>
+                {getTypeIcon(event.type)}
+              </div>
+              <div className="flex-1">
+                <p className="text-sm font-medium text-zinc-900 dark:text-zinc-50">
+                  {event.name}
+                </p>
+                <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-0.5">
+                  {event.date}
+                </p>
+                <span className={`inline-block mt-1.5 px-2 py-0.5 text-xs font-medium rounded ${getTypeColor(event.type)}`}>
+                  {event.type}
+                </span>
+              </div>
             </div>
-            <div className="flex-1">
-              <p className="text-sm font-medium text-zinc-900 dark:text-zinc-50">
-                {event.name}
-              </p>
-              <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-0.5">
-                {event.date}
-              </p>
-              <span className={`inline-block mt-1.5 px-2 py-0.5 text-xs font-medium rounded ${getTypeColor(event.type)}`}>
-                {event.type}
-              </span>
-            </div>
-          </div>
-        ))}
-      </div>
+          ))}
+        </div>
+      )}
     </Card>
   );
 }

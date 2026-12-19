@@ -9,11 +9,13 @@ import { DEPARTMENTS } from './reportsData';
 interface Props {
   onBulkExport: (opts: { from: string; to: string; department: string }) => void;
   canBulk: boolean;
+  departments?: string[];
 }
 
 const today = () => new Date().toISOString().slice(0, 10);
 
-export default function ExportCenter({ onBulkExport, canBulk }: Props) {
+export default function ExportCenter({ onBulkExport, canBulk, departments = [] }: Props) {
+  const departmentOptions = ['All Departments', ...departments.filter((d) => d && d !== 'All Departments')];
   const [from, setFrom] = useState(today());
   const [to, setTo] = useState(today());
   const [department, setDepartment] = useState(DEPARTMENTS[0]);
@@ -41,7 +43,7 @@ export default function ExportCenter({ onBulkExport, canBulk }: Props) {
         <div>
           <label className={labelCls}>Department</label>
           <select value={department} onChange={(e) => setDepartment(e.target.value)} className={base}>
-            {DEPARTMENTS.map((d) => <option key={d}>{d}</option>)}
+            {departmentOptions.map((d) => <option key={d}>{d}</option>)}
           </select>
         </div>
         <div className="flex items-end">

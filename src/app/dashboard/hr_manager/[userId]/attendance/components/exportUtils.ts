@@ -4,27 +4,44 @@ export interface ExportRow {
   shift: string;
   status: string;
   punchIn: string;
+  punchInLocation?: string;
   punchOut: string;
+  punchOutLocation?: string;
   workingHours: string;
 }
 
-export const ATTENDANCE_EXPORT_ROWS: ExportRow[] = [
-  { name: 'Rahul Sharma', department: 'Real Estate', shift: 'General', status: 'Present', punchIn: '09:01', punchOut: '-', workingHours: '4h 32m' },
-  { name: 'Priya Patel', department: 'Hotels', shift: 'General', status: 'Present', punchIn: '08:55', punchOut: '-', workingHours: '4h 38m' },
-  { name: 'Sneha Gupta', department: 'Corporate HO', shift: 'General', status: 'Late', punchIn: '09:18', punchOut: '-', workingHours: '4h 15m' },
-  { name: 'Vikram Rao', department: 'Real Estate', shift: 'Morning', status: 'On Break', punchIn: '06:02', punchOut: '-', workingHours: '7h 28m' },
-  { name: 'Amit Kumar', department: 'Saree Manufacturing', shift: 'General', status: 'Absent', punchIn: '-', punchOut: '-', workingHours: '0h 00m' },
-  { name: 'Neha Desai', department: 'Hotels', shift: 'General', status: 'Offline', punchIn: '08:48', punchOut: '17:45', workingHours: '8h 57m' },
-  { name: 'Rajesh Mehta', department: 'Saree Manufacturing', shift: 'Evening', status: 'Late', punchIn: '14:22', punchOut: '-', workingHours: '2h 08m' },
-  { name: 'Anita Joshi', department: 'Corporate HO', shift: 'General', status: 'Present', punchIn: '08:58', punchOut: '-', workingHours: '4h 35m' },
-];
+export const ATTENDANCE_EXPORT_ROWS: ExportRow[] = [];
 
 export function downloadCSV(rows: ExportRow[], filename = 'attendance.csv') {
-  const headers = ['Name', 'Department', 'Shift', 'Status', 'Punch In', 'Punch Out', 'Working Hours'];
-  const escape = (v: string) => `"${v.replace(/"/g, '""')}"`;
+  const headers = [
+    'Name',
+    'Department',
+    'Shift',
+    'Status',
+    'Punch In',
+    'Punch In Location',
+    'Punch Out',
+    'Punch Out Location',
+    'Working Hours',
+  ];
+  const escape = (v: string) => `"${(v || '').replace(/"/g, '""')}"`;
   const csv = [
     headers.join(','),
-    ...rows.map((r) => [r.name, r.department, r.shift, r.status, r.punchIn, r.punchOut, r.workingHours].map(escape).join(',')),
+    ...rows.map((r) =>
+      [
+        r.name,
+        r.department,
+        r.shift,
+        r.status,
+        r.punchIn,
+        r.punchInLocation || '-',
+        r.punchOut,
+        r.punchOutLocation || '-',
+        r.workingHours,
+      ]
+        .map(escape)
+        .join(',')
+    ),
   ].join('\n');
 
   const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
@@ -57,9 +74,9 @@ export function exportToPDF(rows: ExportRow[], title = 'Attendance Report') {
 </style></head><body>
 <h1>${title}</h1>
 <div class="meta">Generated on ${date} · ${rows.length} records</div>
-<table><thead><tr><th>Name</th><th>Department</th><th>Shift</th><th>Status</th><th>Punch In</th><th>Punch Out</th><th>Hours</th></tr></thead>
+<table><thead><tr><th>Name</th><th>Department</th><th>Shift</th><th>Status</th><th>Punch In</th><th>Punch In Location</th><th>Punch Out</th><th>Punch Out Location</th><th>Hours</th></tr></thead>
 <tbody>
-${rows.map((r) => `<tr><td>${r.name}</td><td>${r.department}</td><td>${r.shift}</td><td class="${r.status.replace(/\s/g, '')}">${r.status}</td><td>${r.punchIn}</td><td>${r.punchOut}</td><td>${r.workingHours}</td></tr>`).join('')}
+${rows.map((r) => `<tr><td>${r.name}</td><td>${r.department}</td><td>${r.shift}</td><td class="${r.status.replace(/\s/g, '')}">${r.status}</td><td>${r.punchIn}</td><td>${r.punchInLocation || '-'}</td><td>${r.punchOut}</td><td>${r.punchOutLocation || '-'}</td><td>${r.workingHours}</td></tr>`).join('')}
 </tbody></table>
 <script>window.onload=()=>{window.print();}</script>
 </body></html>`;

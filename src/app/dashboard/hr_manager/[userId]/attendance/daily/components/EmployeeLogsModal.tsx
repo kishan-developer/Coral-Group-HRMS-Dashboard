@@ -18,11 +18,9 @@ interface LogEntry {
 
 const buildLogs = (row: DailyAttendanceRow): LogEntry[] => {
   if (!row.inTime) return [];
-  const logs: LogEntry[] = [{ time: row.inTime, type: 'in', device: 'Biometric — Main Gate' }];
-  logs.push({ time: '13:05', type: 'break-start', device: 'Mobile App' });
-  logs.push({ time: '13:38', type: 'break-end', device: 'Mobile App' });
+  const logs: LogEntry[] = [{ time: row.inTime, type: 'in', device: row.location || 'Recorded Punch In' }];
   if (row.outTime) {
-    logs.push({ time: row.outTime, type: 'out', device: 'Biometric — Main Gate' });
+    logs.push({ time: row.outTime, type: 'out', device: row.location || 'Recorded Punch Out' });
   }
   return logs;
 };

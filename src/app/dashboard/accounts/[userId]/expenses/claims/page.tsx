@@ -1,8 +1,8 @@
 'use client';
 
-import { useState } from 'react';
-import { Search, Filter, Download, Eye, CheckCircle2, XCircle, Clock, FileText, Calendar, TrendingUp, TrendingDown, DollarSign, ChevronLeft, ChevronRight } from 'lucide-react';
-import { useParams } from 'next/navigation';
+import { useState, useEffect } from 'react';
+import { Search, Download, Eye, CheckCircle2, FileText, ChevronLeft } from 'lucide-react';
+import axiosInstance from '@/lib/axiosInstance';
 
 interface ExpenseClaim {
   id: string;
@@ -11,195 +11,21 @@ interface ExpenseClaim {
   employeeName: string;
   department: string;
   designation: string;
-  manager: string;
-  category: 'Travel' | 'Fuel' | 'Hotel' | 'Food' | 'Medical' | 'Office Supplies' | 'Internet' | 'Training' | 'Client Meeting' | 'Miscellaneous';
+  category: string;
   expenseDate: string;
   submittedDate: string;
   amount: number;
   approvedAmount: number;
   description: string;
-  businessPurpose: string;
-  attachments: string[];
-  status: 'Draft' | 'Submitted' | 'Manager Approved' | 'Accounts Verified' | 'Finance Approved' | 'Paid' | 'Rejected';
-  managerApproval?: {
-    approvedBy: string;
-    approvedDate: string;
-    remarks?: string;
-  };
-  accountsVerification?: {
-    verifiedBy: string;
-    verifiedDate: string;
-    verifiedAmount: number;
-    remarks?: string;
-  };
-  financeApproval?: {
-    approvedBy: string;
-    approvedDate: string;
-    remarks?: string;
-  };
-  paymentStatus?: 'Pending' | 'Processing' | 'Completed';
-  paymentDate?: string;
+  attachments: Array<{ name: string; url: string }>;
+  status: 'Pending' | 'Approved' | 'Rejected' | 'Forwarded to Payroll' | 'Paid';
+  timeline: Array<{ date: string; action: string; description: string; actor: string }>;
   paymentReference?: string;
-  createdAt: string;
-  updatedAt: string;
 }
 
 export default function ExpenseClaims() {
-  const params = useParams();
-  const userId = params.userId as string;
-
-  const [claims, setClaims] = useState<ExpenseClaim[]>([
-    {
-      id: '1',
-      claimNumber: 'EXP-00001',
-      employeeId: 'EMP001',
-      employeeName: 'Rahul Singh',
-      department: 'Sales',
-      designation: 'Sales Executive',
-      manager: 'Amit Kumar',
-      category: 'Travel',
-      expenseDate: '2026-06-01',
-      submittedDate: '2026-06-01',
-      amount: 5000,
-      approvedAmount: 4500,
-      description: 'Client meeting travel to Mumbai',
-      businessPurpose: 'Client meeting for new project discussion',
-      attachments: ['receipt.pdf', 'hotel_bill.jpg'],
-      status: 'Manager Approved',
-      managerApproval: {
-        approvedBy: 'Amit Kumar',
-        approvedDate: '2026-06-02',
-        remarks: 'Approved with minor reduction',
-      },
-      createdAt: '2026-06-01',
-      updatedAt: '2026-06-02',
-    },
-    {
-      id: '2',
-      claimNumber: 'EXP-00002',
-      employeeId: 'EMP002',
-      employeeName: 'Priya Sharma',
-      department: 'HR',
-      designation: 'HR Executive',
-      manager: 'Neha Gupta',
-      category: 'Medical',
-      expenseDate: '2026-06-03',
-      submittedDate: '2026-06-03',
-      amount: 3500,
-      approvedAmount: 3500,
-      description: 'Medical consultation and medicines',
-      businessPurpose: 'Health checkup',
-      attachments: ['medical_bill.pdf'],
-      status: 'Accounts Verified',
-      managerApproval: {
-        approvedBy: 'Neha Gupta',
-        approvedDate: '2026-06-04',
-      },
-      accountsVerification: {
-        verifiedBy: 'Accounts Manager',
-        verifiedDate: '2026-06-05',
-        verifiedAmount: 3500,
-        remarks: 'All receipts verified',
-      },
-      createdAt: '2026-06-03',
-      updatedAt: '2026-06-05',
-    },
-    {
-      id: '3',
-      claimNumber: 'EXP-00003',
-      employeeId: 'EMP003',
-      employeeName: 'Vikram Patel',
-      department: 'Engineering',
-      designation: 'Software Engineer',
-      manager: 'Suresh Reddy',
-      category: 'Training',
-      expenseDate: '2026-06-05',
-      submittedDate: '2026-06-05',
-      amount: 25000,
-      approvedAmount: 25000,
-      description: 'AWS Certification training fee',
-      businessPurpose: 'Skill development for cloud infrastructure',
-      attachments: ['training_invoice.pdf', 'certificate.pdf'],
-      status: 'Finance Approved',
-      managerApproval: {
-        approvedBy: 'Suresh Reddy',
-        approvedDate: '2026-06-06',
-      },
-      accountsVerification: {
-        verifiedBy: 'Accounts Manager',
-        verifiedDate: '2026-06-07',
-        verifiedAmount: 25000,
-      },
-      financeApproval: {
-        approvedBy: 'Finance Manager',
-        approvedDate: '2026-06-08',
-      },
-      createdAt: '2026-06-05',
-      updatedAt: '2026-06-08',
-    },
-    {
-      id: '4',
-      claimNumber: 'EXP-00004',
-      employeeId: 'EMP004',
-      employeeName: 'Anjali Mehta',
-      department: 'Marketing',
-      designation: 'Marketing Manager',
-      manager: 'Rajesh Kumar',
-      category: 'Client Meeting',
-      expenseDate: '2026-06-10',
-      submittedDate: '2026-06-10',
-      amount: 8000,
-      approvedAmount: 8000,
-      description: 'Client dinner and meeting expenses',
-      businessPurpose: 'Client relationship building',
-      attachments: ['restaurant_bill.pdf'],
-      status: 'Paid',
-      paymentStatus: 'Completed',
-      paymentDate: '2026-06-15',
-      paymentReference: 'PAY-2026-06-15-001',
-      managerApproval: {
-        approvedBy: 'Rajesh Kumar',
-        approvedDate: '2026-06-11',
-      },
-      accountsVerification: {
-        verifiedBy: 'Accounts Manager',
-        verifiedDate: '2026-06-12',
-        verifiedAmount: 8000,
-      },
-      financeApproval: {
-        approvedBy: 'Finance Manager',
-        approvedDate: '2026-06-13',
-      },
-      createdAt: '2026-06-10',
-      updatedAt: '2026-06-15',
-    },
-    {
-      id: '5',
-      claimNumber: 'EXP-00005',
-      employeeId: 'EMP005',
-      employeeName: 'Sandeep Kumar',
-      department: 'Operations',
-      designation: 'Operations Lead',
-      manager: 'Meera Nair',
-      category: 'Office Supplies',
-      expenseDate: '2026-06-12',
-      submittedDate: '2026-06-12',
-      amount: 12000,
-      approvedAmount: 0,
-      description: 'Office equipment and supplies',
-      businessPurpose: 'Team equipment upgrade',
-      attachments: ['invoice.pdf'],
-      status: 'Rejected',
-      managerApproval: {
-        approvedBy: 'Meera Nair',
-        approvedDate: '2026-06-13',
-        remarks: 'Budget exceeded for this quarter',
-      },
-      createdAt: '2026-06-12',
-      updatedAt: '2026-06-13',
-    },
-  ]);
-
+  const [claims, setClaims] = useState<ExpenseClaim[]>([]);
+  const [loading, setLoading] = useState(true);
   const [activeTab, setActiveTab] = useState('All');
   const [selectedStatus, setSelectedStatus] = useState('All');
   const [selectedDepartment, setSelectedDepartment] = useState('All');
@@ -208,9 +34,75 @@ export default function ExpenseClaims() {
   const [selectedClaim, setSelectedClaim] = useState<ExpenseClaim | null>(null);
   const [showViewModal, setShowViewModal] = useState(false);
   const [verificationAmount, setVerificationAmount] = useState(0);
-  const [verificationRemarks, setVerificationRemarks] = useState('');
-  const [paymentMethod, setPaymentMethod] = useState('Bank Transfer');
   const [paymentReference, setPaymentReference] = useState('');
+
+  useEffect(() => {
+    fetchClaims();
+  }, []);
+
+  const fetchClaims = async () => {
+    setLoading(true);
+    try {
+      const [reimbRes, empRes] = await Promise.allSettled([
+        axiosInstance.get('/reimbursements', { params: { page: 1, pageSize: 100 } }),
+        axiosInstance.get('/employees'),
+      ]);
+
+      const empList: any[] =
+        empRes.status === 'fulfilled' && Array.isArray(empRes.value.data?.data)
+          ? empRes.value.data.data
+          : [];
+      const empMap = new Map<string, any>();
+      empList.forEach((e) => {
+        if (e._id) empMap.set(String(e._id), e);
+        if (e.employeeId) empMap.set(String(e.employeeId), e);
+      });
+
+      const items: any[] =
+        reimbRes.status === 'fulfilled' && Array.isArray(reimbRes.value.data?.data?.items)
+          ? reimbRes.value.data.data.items
+          : [];
+
+      const mapped: ExpenseClaim[] = items.map((item, idx) => {
+        const rawEmp = item.employeeId;
+        const empObj =
+          typeof rawEmp === 'object' && rawEmp !== null ? rawEmp : empMap.get(String(rawEmp));
+        const amount = Number(item.amountClaimed) || 0;
+        const status: ExpenseClaim['status'] = item.status || 'Pending';
+
+        return {
+          id: item._id,
+          claimNumber: `EXP-${String(item._id || idx + 1).slice(-6).toUpperCase()}`,
+          employeeId: empObj?.employeeId || (typeof rawEmp === 'string' ? rawEmp : ''),
+          employeeName:
+            empObj
+              ? `${empObj.firstName || ''} ${empObj.lastName || ''}`.trim() || empObj.email || 'Employee'
+              : 'Employee',
+          department: empObj?.department || 'Unassigned',
+          designation: empObj?.designation || empObj?.role || '-',
+          category: item.claimType || 'Other',
+          expenseDate: item.claimDate || item.submittedOn || '',
+          submittedDate: item.submittedOn || item.createdAt || '',
+          amount,
+          approvedAmount: status === 'Rejected' ? 0 : status === 'Pending' ? 0 : amount,
+          description: item.description || '-',
+          attachments: Array.isArray(item.documents)
+            ? item.documents.map((d: any) => ({ name: d.name || 'Receipt', url: d.url || '' }))
+            : [],
+          status,
+          timeline: Array.isArray(item.timeline) ? item.timeline : [],
+          paymentReference: item.payrollReferenceId,
+        };
+      });
+
+      setClaims(mapped);
+    } catch (error) {
+      console.error('Error fetching expense claims:', error);
+      setClaims([]);
+    } finally {
+      setLoading(false);
+    }
+  };
 
   const formatCurrency = (amount: number) => {
     return new Intl.NumberFormat('en-IN', {
@@ -220,117 +112,129 @@ export default function ExpenseClaims() {
     }).format(amount);
   };
 
-  const filteredClaims = claims.filter(claim => {
-    const matchesTab = activeTab === 'All' || 
-      (activeTab === 'Pending' && ['Submitted', 'Manager Approved', 'Accounts Verified', 'Finance Approved'].includes(claim.status)) ||
-      (activeTab === 'Approved' && ['Manager Approved', 'Accounts Verified', 'Finance Approved', 'Paid'].includes(claim.status)) ||
+  const departments = Array.from(new Set(claims.map((c) => c.department).filter(Boolean)));
+  const categories = Array.from(new Set(claims.map((c) => c.category).filter(Boolean)));
+
+  const filteredClaims = claims.filter((claim) => {
+    const matchesTab =
+      activeTab === 'All' ||
+      (activeTab === 'Pending' && claim.status === 'Pending') ||
+      (activeTab === 'Approved' && (claim.status === 'Approved' || claim.status === 'Forwarded to Payroll')) ||
       (activeTab === 'Rejected' && claim.status === 'Rejected') ||
       (activeTab === 'Paid' && claim.status === 'Paid');
     const matchesStatus = selectedStatus === 'All' || claim.status === selectedStatus;
     const matchesDepartment = selectedDepartment === 'All' || claim.department === selectedDepartment;
     const matchesCategory = selectedCategory === 'All' || claim.category === selectedCategory;
-    const matchesSearch = searchTerm === '' || 
+    const matchesSearch =
+      searchTerm === '' ||
       claim.employeeName.toLowerCase().includes(searchTerm.toLowerCase()) ||
       claim.claimNumber.toLowerCase().includes(searchTerm.toLowerCase());
     return matchesTab && matchesStatus && matchesDepartment && matchesCategory && matchesSearch;
   });
 
   const totalClaims = claims.length;
-  const pendingClaims = claims.filter(c => c.status === 'Submitted' || c.status === 'Manager Approved' || c.status === 'Accounts Verified' || c.status === 'Finance Approved').length;
-  const approvedClaims = claims.filter(c => c.status === 'Manager Approved' || c.status === 'Accounts Verified' || c.status === 'Finance Approved' || c.status === 'Paid').length;
-  const rejectedClaims = claims.filter(c => c.status === 'Rejected').length;
-  const paidClaims = claims.filter(c => c.status === 'Paid').length;
+  const pendingClaims = claims.filter((c) => c.status === 'Pending').length;
+  const approvedClaims = claims.filter((c) => c.status === 'Approved' || c.status === 'Forwarded to Payroll').length;
+  const rejectedClaims = claims.filter((c) => c.status === 'Rejected').length;
+  const paidClaims = claims.filter((c) => c.status === 'Paid').length;
   const totalClaimAmount = claims.reduce((sum, c) => sum + c.amount, 0);
   const totalApprovedAmount = claims.reduce((sum, c) => sum + c.approvedAmount, 0);
 
   const handleView = (claim: ExpenseClaim) => {
     setSelectedClaim(claim);
-    setVerificationAmount(claim.approvedAmount);
-    setVerificationRemarks('');
+    setVerificationAmount(claim.amount);
+    setPaymentReference(claim.paymentReference || '');
     setShowViewModal(true);
   };
 
-  const handleVerify = () => {
+  const handleApprove = async () => {
     if (!selectedClaim) return;
-    setClaims(claims.map(c => 
-      c.id === selectedClaim.id 
-        ? { 
-            ...c, 
-            status: 'Accounts Verified' as const,
-            accountsVerification: {
-              verifiedBy: 'Accounts Manager',
-              verifiedDate: new Date().toISOString().split('T')[0],
-              verifiedAmount: verificationAmount,
-              remarks: verificationRemarks,
-            },
-            approvedAmount: verificationAmount,
-          } 
-        : c
-    ));
-    setShowViewModal(false);
-  };
-
-  const handleReject = () => {
-    if (!selectedClaim) return;
-    const remarks = prompt('Please enter rejection reason:');
-    if (remarks) {
-      setClaims(claims.map(c => 
-        c.id === selectedClaim.id 
-          ? { 
-              ...c, 
-              status: 'Rejected' as const,
-              accountsVerification: {
-                verifiedBy: 'Accounts Manager',
-                verifiedDate: new Date().toISOString().split('T')[0],
-                verifiedAmount: 0,
-                remarks,
-              },
-              approvedAmount: 0,
-            } 
-          : c
-      ));
+    try {
+      if (verificationAmount !== selectedClaim.amount && verificationAmount > 0) {
+        await axiosInstance.put(`/reimbursements/${selectedClaim.id}`, {
+          amountClaimed: verificationAmount,
+        });
+      }
+      await axiosInstance.post(`/reimbursements/${selectedClaim.id}/approve`);
       setShowViewModal(false);
+      await fetchClaims();
+    } catch (error) {
+      console.error('Error approving claim:', error);
     }
   };
 
-  const handleProcessPayment = () => {
+  const handleReject = async () => {
     if (!selectedClaim) return;
-    setClaims(claims.map(c => 
-      c.id === selectedClaim.id 
-        ? { 
-            ...c, 
-            status: 'Paid' as const,
-            paymentStatus: 'Completed' as const,
-            paymentDate: new Date().toISOString().split('T')[0],
-            paymentReference: paymentReference || `PAY-${new Date().toISOString().split('T')[0]}-${Math.random().toString(36).substr(2, 6).toUpperCase()}`,
-          } 
-        : c
-    ));
-    setShowViewModal(false);
+    const remarks = prompt('Please enter rejection reason:');
+    if (remarks === null) return;
+    try {
+      await axiosInstance.post(`/reimbursements/${selectedClaim.id}/reject`, {
+        rejectionReason: remarks || 'Rejected by Accounts',
+      });
+      setShowViewModal(false);
+      await fetchClaims();
+    } catch (error) {
+      console.error('Error rejecting claim:', error);
+    }
+  };
+
+  const handleProcessPayment = async () => {
+    if (!selectedClaim) return;
+    try {
+      await axiosInstance.post(`/reimbursements/${selectedClaim.id}/mark-paid`, {
+        payrollReferenceId: paymentReference || `PAY-${Date.now()}`,
+      });
+      setShowViewModal(false);
+      await fetchClaims();
+    } catch (error) {
+      console.error('Error marking claim paid:', error);
+    }
+  };
+
+  const handleExportCsv = () => {
+    if (filteredClaims.length === 0) return;
+    const headers = ['Claim ID', 'Employee', 'Employee ID', 'Department', 'Category', 'Amount', 'Status', 'Submitted'];
+    const csv = [
+      headers.join(','),
+      ...filteredClaims.map((c) =>
+        [c.claimNumber, c.employeeName, c.employeeId, c.department, c.category, c.amount, c.status, c.submittedDate]
+          .map((v) => `"${String(v).replace(/"/g, '""')}"`)
+          .join(',')
+      ),
+    ].join('\n');
+    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = 'expense-claims.csv';
+    a.click();
+    URL.revokeObjectURL(url);
   };
 
   const getStatusColor = (status: string) => {
     switch (status) {
-      case 'Draft': return 'bg-gray-100 text-gray-800 dark:bg-gray-900 dark:text-gray-300';
-      case 'Submitted': return 'bg-blue-100 text-blue-800 dark:bg-blue-900 dark:text-blue-300';
-      case 'Manager Approved': return 'bg-purple-100 text-purple-800 dark:bg-purple-900 dark:text-purple-300';
-      case 'Accounts Verified': return 'bg-indigo-100 text-indigo-800 dark:bg-indigo-900 dark:text-indigo-300';
-      case 'Finance Approved': return 'bg-teal-100 text-teal-800 dark:bg-teal-900 dark:text-teal-300';
-      case 'Paid': return 'bg-green-100 text-green-800 dark:bg-green-900 dark:text-green-300';
-      case 'Rejected': return 'bg-red-100 text-red-800 dark:bg-red-900 dark:text-red-300';
-      default: return 'bg-gray-100 text-gray-800';
+      case 'Pending':
+        return 'bg-amber-100 text-amber-800 dark:bg-amber-900 dark:text-amber-300';
+      case 'Approved':
+        return 'bg-teal-100 text-teal-800 dark:bg-teal-900 dark:text-teal-300';
+      case 'Forwarded to Payroll':
+        return 'bg-indigo-100 text-indigo-800 dark:bg-indigo-900 dark:text-indigo-300';
+      case 'Paid':
+        return 'bg-green-100 text-green-800 dark:bg-green-900 dark:text-green-300';
+      case 'Rejected':
+        return 'bg-red-100 text-red-800 dark:bg-red-900 dark:text-red-300';
+      default:
+        return 'bg-gray-100 text-gray-800';
     }
   };
 
   return (
     <div className="p-6 space-y-6 overflow-x-hidden">
-      {/* Header */}
       <div>
         <h1 className="text-2xl font-bold text-zinc-900 dark:text-zinc-50">Expense Claims Management</h1>
         <p className="mt-2 text-zinc-600 dark:text-zinc-400">Manage employee reimbursement requests and approvals</p>
       </div>
 
-      {/* Statistics Cards */}
       <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-7 gap-4">
         <div className="bg-white dark:bg-zinc-800 rounded-lg border border-zinc-200 dark:border-zinc-700 p-4">
           <p className="text-xs text-zinc-600 dark:text-zinc-400">Total Claims</p>
@@ -362,7 +266,6 @@ export default function ExpenseClaims() {
         </div>
       </div>
 
-      {/* Filters */}
       <div className="bg-white dark:bg-zinc-800 rounded-lg border border-zinc-200 dark:border-zinc-700 p-4">
         <div className="flex flex-wrap gap-4">
           <div className="flex-1 min-w-[200px]">
@@ -383,10 +286,9 @@ export default function ExpenseClaims() {
             className="px-4 py-2 border border-zinc-300 dark:border-zinc-600 rounded-md bg-white dark:bg-zinc-700 text-zinc-900 dark:text-zinc-50 focus:outline-none focus:ring-2 focus:ring-[#94cb3d]"
           >
             <option value="All">All Status</option>
-            <option value="Submitted">Submitted</option>
-            <option value="Manager Approved">Manager Approved</option>
-            <option value="Accounts Verified">Accounts Verified</option>
-            <option value="Finance Approved">Finance Approved</option>
+            <option value="Pending">Pending</option>
+            <option value="Approved">Approved</option>
+            <option value="Forwarded to Payroll">Forwarded to Payroll</option>
             <option value="Paid">Paid</option>
             <option value="Rejected">Rejected</option>
           </select>
@@ -396,11 +298,11 @@ export default function ExpenseClaims() {
             className="px-4 py-2 border border-zinc-300 dark:border-zinc-600 rounded-md bg-white dark:bg-zinc-700 text-zinc-900 dark:text-zinc-50 focus:outline-none focus:ring-2 focus:ring-[#94cb3d]"
           >
             <option value="All">All Departments</option>
-            <option value="Sales">Sales</option>
-            <option value="HR">HR</option>
-            <option value="Engineering">Engineering</option>
-            <option value="Marketing">Marketing</option>
-            <option value="Operations">Operations</option>
+            {departments.map((d) => (
+              <option key={d} value={d}>
+                {d}
+              </option>
+            ))}
           </select>
           <select
             value={selectedCategory}
@@ -408,29 +310,23 @@ export default function ExpenseClaims() {
             className="px-4 py-2 border border-zinc-300 dark:border-zinc-600 rounded-md bg-white dark:bg-zinc-700 text-zinc-900 dark:text-zinc-50 focus:outline-none focus:ring-2 focus:ring-[#94cb3d]"
           >
             <option value="All">All Categories</option>
-            <option value="Travel">Travel</option>
-            <option value="Fuel">Fuel</option>
-            <option value="Hotel">Hotel</option>
-            <option value="Food">Food</option>
-            <option value="Medical">Medical</option>
-            <option value="Office Supplies">Office Supplies</option>
-            <option value="Internet">Internet</option>
-            <option value="Training">Training</option>
-            <option value="Client Meeting">Client Meeting</option>
-            <option value="Miscellaneous">Miscellaneous</option>
+            {categories.map((c) => (
+              <option key={c} value={c}>
+                {c}
+              </option>
+            ))}
           </select>
-          <button className="flex items-center gap-2 px-4 py-2 border border-zinc-300 dark:border-zinc-600 rounded-md text-zinc-700 dark:text-zinc-300 hover:bg-zinc-50 dark:hover:bg-zinc-700 transition-colors">
-            <FileText className="h-4 w-4" />
-            Export Excel
-          </button>
-          <button className="flex items-center gap-2 px-4 py-2 border border-zinc-300 dark:border-zinc-600 rounded-md text-zinc-700 dark:text-zinc-300 hover:bg-zinc-50 dark:hover:bg-zinc-700 transition-colors">
+          <button
+            onClick={handleExportCsv}
+            disabled={filteredClaims.length === 0}
+            className="flex items-center gap-2 px-4 py-2 border border-zinc-300 dark:border-zinc-600 rounded-md text-zinc-700 dark:text-zinc-300 hover:bg-zinc-50 dark:hover:bg-zinc-700 transition-colors disabled:opacity-50"
+          >
             <Download className="h-4 w-4" />
-            Export PDF
+            Export CSV
           </button>
         </div>
       </div>
 
-      {/* Status Tabs */}
       <div className="border-b border-zinc-200 dark:border-zinc-700">
         <nav className="flex gap-4">
           {['All', 'Pending', 'Approved', 'Rejected', 'Paid'].map((tab) => (
@@ -449,7 +345,6 @@ export default function ExpenseClaims() {
         </nav>
       </div>
 
-      {/* Claims Table */}
       <div className="bg-white dark:bg-zinc-800 rounded-lg border border-zinc-200 dark:border-zinc-700 overflow-hidden">
         <div className="overflow-x-auto">
           <table className="w-full">
@@ -463,48 +358,63 @@ export default function ExpenseClaims() {
                 <th className="px-3 py-2 text-left text-xs font-medium text-zinc-500 dark:text-zinc-400 uppercase tracking-wider whitespace-nowrap">Amount</th>
                 <th className="px-3 py-2 text-left text-xs font-medium text-zinc-500 dark:text-zinc-400 uppercase tracking-wider whitespace-nowrap">Approved</th>
                 <th className="px-3 py-2 text-left text-xs font-medium text-zinc-500 dark:text-zinc-400 uppercase tracking-wider whitespace-nowrap">Status</th>
-                <th className="px-3 py-2 text-left text-xs font-medium text-zinc-500 dark:text-zinc-400 uppercase tracking-wider whitespace-nowrap">Approver</th>
                 <th className="px-3 py-2 text-right text-xs font-medium text-zinc-500 dark:text-zinc-400 uppercase tracking-wider whitespace-nowrap">Actions</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-zinc-200 dark:divide-zinc-700">
-              {filteredClaims.map((claim) => (
-                <tr key={claim.id} className="hover:bg-zinc-50 dark:hover:bg-zinc-700/50">
-                  <td className="px-3 py-2 whitespace-nowrap text-sm font-medium text-zinc-900 dark:text-zinc-50">{claim.claimNumber}</td>
-                  <td className="px-3 py-2 whitespace-nowrap">
-                    <div className="text-sm font-medium text-zinc-900 dark:text-zinc-50">{claim.employeeName}</div>
-                    <div className="text-xs text-zinc-600 dark:text-zinc-400">{claim.employeeId}</div>
-                  </td>
-                  <td className="px-3 py-2 whitespace-nowrap text-sm text-zinc-600 dark:text-zinc-400">{claim.department}</td>
-                  <td className="px-3 py-2 whitespace-nowrap text-sm text-zinc-600 dark:text-zinc-400">{claim.category}</td>
-                  <td className="px-3 py-2 whitespace-nowrap text-sm text-zinc-600 dark:text-zinc-400">{new Date(claim.submittedDate).toLocaleDateString()}</td>
-                  <td className="px-3 py-2 whitespace-nowrap text-sm font-medium text-zinc-900 dark:text-zinc-50">{formatCurrency(claim.amount)}</td>
-                  <td className="px-3 py-2 whitespace-nowrap text-sm font-medium text-zinc-900 dark:text-zinc-50">{formatCurrency(claim.approvedAmount)}</td>
-                  <td className="px-3 py-2 whitespace-nowrap">
-                    <span className={`inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium ${getStatusColor(claim.status)}`}>
-                      {claim.status}
-                    </span>
-                  </td>
-                  <td className="px-3 py-2 whitespace-nowrap text-sm text-zinc-600 dark:text-zinc-400">
-                    {claim.managerApproval?.approvedBy || claim.accountsVerification?.verifiedBy || claim.financeApproval?.approvedBy || '-'}
-                  </td>
-                  <td className="px-3 py-2 whitespace-nowrap text-right text-sm font-medium">
-                    <button
-                      onClick={() => handleView(claim)}
-                      className="text-[#94cb3d] hover:text-[#7ab52f] flex items-center gap-1"
-                    >
-                      <Eye className="h-4 w-4" />
-                      View
-                    </button>
+              {loading ? (
+                <tr>
+                  <td colSpan={9} className="px-4 py-8 text-center text-sm text-zinc-500">
+                    Loading expense claims...
                   </td>
                 </tr>
-              ))}
+              ) : filteredClaims.length === 0 ? (
+                <tr>
+                  <td colSpan={9} className="px-4 py-8 text-center text-sm text-zinc-500 dark:text-zinc-400">
+                    No records found.
+                  </td>
+                </tr>
+              ) : (
+                filteredClaims.map((claim) => (
+                  <tr key={claim.id} className="hover:bg-zinc-50 dark:hover:bg-zinc-700/50">
+                    <td className="px-3 py-2 whitespace-nowrap text-sm font-medium text-zinc-900 dark:text-zinc-50">{claim.claimNumber}</td>
+                    <td className="px-3 py-2 whitespace-nowrap">
+                      <div className="text-sm font-medium text-zinc-900 dark:text-zinc-50">{claim.employeeName}</div>
+                      <div className="text-xs text-zinc-600 dark:text-zinc-400">{claim.employeeId}</div>
+                    </td>
+                    <td className="px-3 py-2 whitespace-nowrap text-sm text-zinc-600 dark:text-zinc-400">{claim.department}</td>
+                    <td className="px-3 py-2 whitespace-nowrap text-sm text-zinc-600 dark:text-zinc-400">{claim.category}</td>
+                    <td className="px-3 py-2 whitespace-nowrap text-sm text-zinc-600 dark:text-zinc-400">
+                      {claim.submittedDate ? new Date(claim.submittedDate).toLocaleDateString() : '-'}
+                    </td>
+                    <td className="px-3 py-2 whitespace-nowrap text-sm font-medium text-zinc-900 dark:text-zinc-50">
+                      {formatCurrency(claim.amount)}
+                    </td>
+                    <td className="px-3 py-2 whitespace-nowrap text-sm font-medium text-zinc-900 dark:text-zinc-50">
+                      {formatCurrency(claim.approvedAmount)}
+                    </td>
+                    <td className="px-3 py-2 whitespace-nowrap">
+                      <span className={`inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium ${getStatusColor(claim.status)}`}>
+                        {claim.status}
+                      </span>
+                    </td>
+                    <td className="px-3 py-2 whitespace-nowrap text-right text-sm font-medium">
+                      <button
+                        onClick={() => handleView(claim)}
+                        className="text-[#94cb3d] hover:text-[#7ab52f] inline-flex items-center gap-1"
+                      >
+                        <Eye className="h-4 w-4" />
+                        View
+                      </button>
+                    </td>
+                  </tr>
+                ))
+              )}
             </tbody>
           </table>
         </div>
       </div>
 
-      {/* View Modal */}
       {showViewModal && selectedClaim && (
         <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50 p-4 overflow-y-auto">
           <div className="bg-white dark:bg-zinc-800 rounded-lg p-6 max-w-4xl w-full my-8">
@@ -522,7 +432,6 @@ export default function ExpenseClaims() {
             </div>
 
             <div className="space-y-6 max-h-[60vh] overflow-y-auto">
-              {/* Employee Information */}
               <div className="bg-zinc-50 dark:bg-zinc-900 p-4 rounded-lg">
                 <h3 className="font-semibold text-zinc-900 dark:text-zinc-50 mb-3">Employee Information</h3>
                 <div className="grid grid-cols-2 md:grid-cols-3 gap-4 text-sm">
@@ -542,14 +451,9 @@ export default function ExpenseClaims() {
                     <p className="text-zinc-600 dark:text-zinc-400">Designation</p>
                     <p className="font-medium text-zinc-900 dark:text-zinc-50">{selectedClaim.designation}</p>
                   </div>
-                  <div>
-                    <p className="text-zinc-600 dark:text-zinc-400">Manager</p>
-                    <p className="font-medium text-zinc-900 dark:text-zinc-50">{selectedClaim.manager}</p>
-                  </div>
                 </div>
               </div>
 
-              {/* Expense Details */}
               <div className="bg-zinc-50 dark:bg-zinc-900 p-4 rounded-lg">
                 <h3 className="font-semibold text-zinc-900 dark:text-zinc-50 mb-3">Expense Details</h3>
                 <div className="grid grid-cols-2 md:grid-cols-3 gap-4 text-sm">
@@ -559,7 +463,9 @@ export default function ExpenseClaims() {
                   </div>
                   <div>
                     <p className="text-zinc-600 dark:text-zinc-400">Expense Date</p>
-                    <p className="font-medium text-zinc-900 dark:text-zinc-50">{new Date(selectedClaim.expenseDate).toLocaleDateString()}</p>
+                    <p className="font-medium text-zinc-900 dark:text-zinc-50">
+                      {selectedClaim.expenseDate ? new Date(selectedClaim.expenseDate).toLocaleDateString() : '-'}
+                    </p>
                   </div>
                   <div>
                     <p className="text-zinc-600 dark:text-zinc-400">Category</p>
@@ -570,108 +476,62 @@ export default function ExpenseClaims() {
                     <p className="font-medium text-zinc-900 dark:text-zinc-50">{formatCurrency(selectedClaim.amount)}</p>
                   </div>
                   <div>
-                    <p className="text-zinc-600 dark:text-zinc-400">Approved Amount</p>
-                    <p className="font-medium text-zinc-900 dark:text-zinc-50">{formatCurrency(selectedClaim.approvedAmount)}</p>
-                  </div>
-                  <div>
                     <p className="text-zinc-600 dark:text-zinc-400">Status</p>
                     <span className={`inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium ${getStatusColor(selectedClaim.status)}`}>
                       {selectedClaim.status}
                     </span>
                   </div>
-                  <div className="md:col-span-2">
+                  <div className="md:col-span-3">
                     <p className="text-zinc-600 dark:text-zinc-400">Description</p>
                     <p className="font-medium text-zinc-900 dark:text-zinc-50">{selectedClaim.description}</p>
-                  </div>
-                  <div className="md:col-span-3">
-                    <p className="text-zinc-600 dark:text-zinc-400">Business Purpose</p>
-                    <p className="font-medium text-zinc-900 dark:text-zinc-50">{selectedClaim.businessPurpose}</p>
                   </div>
                 </div>
               </div>
 
-              {/* Receipt Attachments */}
               {selectedClaim.attachments.length > 0 && (
                 <div className="bg-zinc-50 dark:bg-zinc-900 p-4 rounded-lg">
                   <h3 className="font-semibold text-zinc-900 dark:text-zinc-50 mb-3">Receipt Attachments</h3>
                   <div className="flex flex-wrap gap-2">
                     {selectedClaim.attachments.map((attachment, index) => (
-                      <div key={index} className="flex items-center gap-2 bg-white dark:bg-zinc-800 px-3 py-2 rounded-md border border-zinc-200 dark:border-zinc-700">
+                      <a
+                        key={index}
+                        href={attachment.url}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="flex items-center gap-2 bg-white dark:bg-zinc-800 px-3 py-2 rounded-md border border-zinc-200 dark:border-zinc-700 text-sm text-blue-600 hover:underline"
+                      >
                         <FileText className="h-4 w-4 text-zinc-600 dark:text-zinc-400" />
-                        <span className="text-sm text-zinc-900 dark:text-zinc-50">{attachment}</span>
-                        <button className="text-blue-600 hover:text-blue-800 text-xs">Preview</button>
-                        <button className="text-blue-600 hover:text-blue-800 text-xs">Download</button>
+                        <span>{attachment.name}</span>
+                      </a>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              {selectedClaim.timeline.length > 0 && (
+                <div className="bg-zinc-50 dark:bg-zinc-900 p-4 rounded-lg">
+                  <h3 className="font-semibold text-zinc-900 dark:text-zinc-50 mb-3">Approval Workflow</h3>
+                  <div className="space-y-3">
+                    {selectedClaim.timeline.map((step, idx) => (
+                      <div key={idx} className="flex items-center gap-3">
+                        <div className="w-8 h-8 rounded-full bg-blue-100 dark:bg-blue-900/20 flex items-center justify-center">
+                          <CheckCircle2 className="h-4 w-4 text-blue-600 dark:text-blue-400" />
+                        </div>
+                        <div>
+                          <p className="text-sm font-medium text-zinc-900 dark:text-zinc-50">
+                            {step.action} ({step.actor})
+                          </p>
+                          <p className="text-xs text-zinc-600 dark:text-zinc-400">
+                            {step.date ? new Date(step.date).toLocaleString() : ''} — {step.description}
+                          </p>
+                        </div>
                       </div>
                     ))}
                   </div>
                 </div>
               )}
 
-              {/* Approval Workflow */}
-              <div className="bg-zinc-50 dark:bg-zinc-900 p-4 rounded-lg">
-                <h3 className="font-semibold text-zinc-900 dark:text-zinc-50 mb-3">Approval Workflow</h3>
-                <div className="space-y-3">
-                  <div className="flex items-center gap-3">
-                    <div className="w-8 h-8 rounded-full bg-blue-100 dark:bg-blue-900/20 flex items-center justify-center">
-                      <CheckCircle2 className="h-4 w-4 text-blue-600 dark:text-blue-400" />
-                    </div>
-                    <div>
-                      <p className="text-sm font-medium text-zinc-900 dark:text-zinc-50">Employee Submitted</p>
-                      <p className="text-xs text-zinc-600 dark:text-zinc-400">{new Date(selectedClaim.submittedDate).toLocaleString()}</p>
-                    </div>
-                  </div>
-                  {selectedClaim.managerApproval && (
-                    <div className="flex items-center gap-3">
-                      <div className="w-8 h-8 rounded-full bg-purple-100 dark:bg-purple-900/20 flex items-center justify-center">
-                        <CheckCircle2 className="h-4 w-4 text-purple-600 dark:text-purple-400" />
-                      </div>
-                      <div>
-                        <p className="text-sm font-medium text-zinc-900 dark:text-zinc-50">Manager Approved</p>
-                        <p className="text-xs text-zinc-600 dark:text-zinc-400">{selectedClaim.managerApproval.approvedBy} - {new Date(selectedClaim.managerApproval.approvedDate).toLocaleDateString()}</p>
-                        {selectedClaim.managerApproval.remarks && <p className="text-xs text-zinc-600 dark:text-zinc-400">{selectedClaim.managerApproval.remarks}</p>}
-                      </div>
-                    </div>
-                  )}
-                  {selectedClaim.accountsVerification && (
-                    <div className="flex items-center gap-3">
-                      <div className="w-8 h-8 rounded-full bg-indigo-100 dark:bg-indigo-900/20 flex items-center justify-center">
-                        <CheckCircle2 className="h-4 w-4 text-indigo-600 dark:text-indigo-400" />
-                      </div>
-                      <div>
-                        <p className="text-sm font-medium text-zinc-900 dark:text-zinc-50">Accounts Verified</p>
-                        <p className="text-xs text-zinc-600 dark:text-zinc-400">{selectedClaim.accountsVerification.verifiedBy} - {new Date(selectedClaim.accountsVerification.verifiedDate).toLocaleDateString()}</p>
-                        {selectedClaim.accountsVerification.remarks && <p className="text-xs text-zinc-600 dark:text-zinc-400">{selectedClaim.accountsVerification.remarks}</p>}
-                      </div>
-                    </div>
-                  )}
-                  {selectedClaim.financeApproval && (
-                    <div className="flex items-center gap-3">
-                      <div className="w-8 h-8 rounded-full bg-teal-100 dark:bg-teal-900/20 flex items-center justify-center">
-                        <CheckCircle2 className="h-4 w-4 text-teal-600 dark:text-teal-400" />
-                      </div>
-                      <div>
-                        <p className="text-sm font-medium text-zinc-900 dark:text-zinc-50">Finance Approved</p>
-                        <p className="text-xs text-zinc-600 dark:text-zinc-400">{selectedClaim.financeApproval.approvedBy} - {new Date(selectedClaim.financeApproval.approvedDate).toLocaleDateString()}</p>
-                      </div>
-                    </div>
-                  )}
-                  {selectedClaim.status === 'Paid' && (
-                    <div className="flex items-center gap-3">
-                      <div className="w-8 h-8 rounded-full bg-green-100 dark:bg-green-900/20 flex items-center justify-center">
-                        <CheckCircle2 className="h-4 w-4 text-green-600 dark:text-green-400" />
-                      </div>
-                      <div>
-                        <p className="text-sm font-medium text-zinc-900 dark:text-zinc-50">Payment Completed</p>
-                        <p className="text-xs text-zinc-600 dark:text-zinc-400">{selectedClaim.paymentDate && new Date(selectedClaim.paymentDate).toLocaleDateString()}</p>
-                        {selectedClaim.paymentReference && <p className="text-xs text-zinc-600 dark:text-zinc-400">Ref: {selectedClaim.paymentReference}</p>}
-                      </div>
-                    </div>
-                  )}
-                </div>
-              </div>
-
-              {/* Accounts Verification Section */}
-              {(selectedClaim.status === 'Manager Approved' || selectedClaim.status === 'Submitted') && (
+              {selectedClaim.status === 'Pending' && (
                 <div className="bg-blue-50 dark:bg-blue-900/20 p-4 rounded-lg border border-blue-200 dark:border-blue-800">
                   <h3 className="font-semibold text-zinc-900 dark:text-zinc-50 mb-3">Accounts Verification</h3>
                   <div className="space-y-4">
@@ -690,18 +550,9 @@ export default function ExpenseClaims() {
                         />
                       </div>
                     </div>
-                    <div>
-                      <p className="text-sm text-zinc-600 dark:text-zinc-400 mb-2">Verification Remarks</p>
-                      <textarea
-                        value={verificationRemarks}
-                        onChange={(e) => setVerificationRemarks(e.target.value)}
-                        rows={2}
-                        className="w-full px-3 py-2 border border-zinc-300 dark:border-zinc-600 rounded-md bg-white dark:bg-zinc-700 text-zinc-900 dark:text-zinc-50"
-                      />
-                    </div>
                     <div className="flex gap-3">
                       <button
-                        onClick={handleVerify}
+                        onClick={handleApprove}
                         className="px-4 py-2 bg-[#94cb3d] text-white rounded-md hover:bg-[#7ab52f] transition-colors"
                       >
                         Approve
@@ -717,34 +568,19 @@ export default function ExpenseClaims() {
                 </div>
               )}
 
-              {/* Payment Processing Section */}
-              {!['Paid', 'Rejected'].includes(selectedClaim.status) && ['Finance Approved', 'Accounts Verified'].includes(selectedClaim.status) && (
+              {(selectedClaim.status === 'Approved' || selectedClaim.status === 'Forwarded to Payroll') && (
                 <div className="bg-green-50 dark:bg-green-900/20 p-4 rounded-lg border border-green-200 dark:border-green-800">
                   <h3 className="font-semibold text-zinc-900 dark:text-zinc-50 mb-3">Payment Processing</h3>
                   <div className="space-y-4">
-                    <div className="grid grid-cols-2 gap-4">
-                      <div>
-                        <p className="text-sm text-zinc-600 dark:text-zinc-400 mb-2">Payment Method</p>
-                        <select
-                          value={paymentMethod}
-                          onChange={(e) => setPaymentMethod(e.target.value)}
-                          className="w-full px-3 py-2 border border-zinc-300 dark:border-zinc-600 rounded-md bg-white dark:bg-zinc-700 text-zinc-900 dark:text-zinc-50"
-                        >
-                          <option value="Bank Transfer">Bank Transfer</option>
-                          <option value="UPI">UPI</option>
-                          <option value="Cash">Cash</option>
-                        </select>
-                      </div>
-                      <div>
-                        <p className="text-sm text-zinc-600 dark:text-zinc-400 mb-2">Reference Number</p>
-                        <input
-                          type="text"
-                          value={paymentReference}
-                          onChange={(e) => setPaymentReference(e.target.value)}
-                          placeholder="Optional"
-                          className="w-full px-3 py-2 border border-zinc-300 dark:border-zinc-600 rounded-md bg-white dark:bg-zinc-700 text-zinc-900 dark:text-zinc-50"
-                        />
-                      </div>
+                    <div>
+                      <p className="text-sm text-zinc-600 dark:text-zinc-400 mb-2">Payment Reference Number</p>
+                      <input
+                        type="text"
+                        value={paymentReference}
+                        onChange={(e) => setPaymentReference(e.target.value)}
+                        placeholder="Optional reference number"
+                        className="w-full px-3 py-2 border border-zinc-300 dark:border-zinc-600 rounded-md bg-white dark:bg-zinc-700 text-zinc-900 dark:text-zinc-50"
+                      />
                     </div>
                     <button
                       onClick={handleProcessPayment}

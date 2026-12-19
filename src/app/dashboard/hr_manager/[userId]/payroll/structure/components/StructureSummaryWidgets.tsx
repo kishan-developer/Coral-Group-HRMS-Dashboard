@@ -2,7 +2,19 @@
 
 import { Layers, CheckCircle, Users, Clock } from 'lucide-react';
 
-export default function StructureSummaryWidgets() {
+interface StructureSummaryWidgetsProps {
+  totalStructures?: number;
+  activeStructures?: number;
+  assignedEmployees?: number;
+  updatedThisMonth?: number;
+}
+
+export default function StructureSummaryWidgets({
+  totalStructures = 0,
+  activeStructures = 0,
+  assignedEmployees = 0,
+  updatedThisMonth = 0,
+}: StructureSummaryWidgetsProps) {
   return (
     <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
       {/* Total Structures */}
@@ -13,7 +25,7 @@ export default function StructureSummaryWidgets() {
           </div>
           <span className="text-xs font-medium text-zinc-500 dark:text-zinc-400">Total Structures</span>
         </div>
-        <div className="text-2xl font-bold text-zinc-900 dark:text-zinc-100">12</div>
+        <div className="text-2xl font-bold text-zinc-900 dark:text-zinc-100">{totalStructures}</div>
         <div className="text-xs text-zinc-500 mt-1">All structures</div>
       </div>
 
@@ -25,7 +37,7 @@ export default function StructureSummaryWidgets() {
           </div>
           <span className="text-xs font-medium text-zinc-500 dark:text-zinc-400">Active</span>
         </div>
-        <div className="text-2xl font-bold text-green-600 dark:text-green-400">10</div>
+        <div className="text-2xl font-bold text-green-600 dark:text-green-400">{activeStructures}</div>
         <div className="text-xs text-zinc-500 mt-1">Currently active</div>
       </div>
 
@@ -37,7 +49,7 @@ export default function StructureSummaryWidgets() {
           </div>
           <span className="text-xs font-medium text-zinc-500 dark:text-zinc-400">Assigned</span>
         </div>
-        <div className="text-2xl font-bold text-zinc-900 dark:text-zinc-100">250</div>
+        <div className="text-2xl font-bold text-zinc-900 dark:text-zinc-100">{assignedEmployees}</div>
         <div className="text-xs text-zinc-500 mt-1">Employees</div>
       </div>
 
@@ -49,7 +61,7 @@ export default function StructureSummaryWidgets() {
           </div>
           <span className="text-xs font-medium text-zinc-500 dark:text-zinc-400">Updated</span>
         </div>
-        <div className="text-2xl font-bold text-zinc-900 dark:text-zinc-100">3</div>
+        <div className="text-2xl font-bold text-zinc-900 dark:text-zinc-100">{updatedThisMonth}</div>
         <div className="text-xs text-zinc-500 mt-1">This month</div>
       </div>
     </div>

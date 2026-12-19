@@ -128,7 +128,13 @@ export default function CandidatesTable({
             </tr>
           </thead>
           <tbody className="divide-y divide-zinc-200 dark:divide-zinc-800">
-            {paginatedCandidates.map((candidate) => (
+            {paginatedCandidates.length === 0 ? (
+              <tr>
+                <td colSpan={8} className="px-4 py-10 text-center text-sm text-zinc-500 dark:text-zinc-400">
+                  No candidates found.
+                </td>
+              </tr>
+            ) : paginatedCandidates.map((candidate) => (
               <tr key={candidate.id} className="hover:bg-zinc-50 dark:hover:bg-zinc-800/50 transition-colors">
                 <td className="px-4 py-3">
                   <span className="text-sm font-medium text-zinc-900 dark:text-zinc-100">{candidate.name}</span>
@@ -223,7 +229,7 @@ export default function CandidatesTable({
             <option value={100}>100</option>
           </select>
           <span className="ml-2">
-            {startIndex + 1}-{Math.min(endIndex, sortedCandidates.length)} of {sortedCandidates.length}
+            {sortedCandidates.length === 0 ? 0 : startIndex + 1}-{Math.min(endIndex, sortedCandidates.length)} of {sortedCandidates.length}
           </span>
         </div>
 

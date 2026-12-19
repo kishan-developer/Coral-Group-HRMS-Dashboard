@@ -1,8 +1,58 @@
 'use client';
 
-import { Calendar, Building2, MapPin, Search } from 'lucide-react';
+import { Calendar, Building2, Search } from 'lucide-react';
 
-export default function PayslipFilters() {
+interface PayslipFiltersProps {
+  month: string;
+  onMonthChange: (val: string) => void;
+  year: string;
+  onYearChange: (val: string) => void;
+  department: string;
+  onDepartmentChange: (val: string) => void;
+  employee: string;
+  onEmployeeChange: (val: string) => void;
+  status: string;
+  onStatusChange: (val: string) => void;
+  searchQuery: string;
+  onSearchChange: (val: string) => void;
+  departments: string[];
+  employees: Array<{ id: string; name: string }>;
+}
+
+const MONTHS = [
+  { value: '1', label: 'January' },
+  { value: '2', label: 'February' },
+  { value: '3', label: 'March' },
+  { value: '4', label: 'April' },
+  { value: '5', label: 'May' },
+  { value: '6', label: 'June' },
+  { value: '7', label: 'July' },
+  { value: '8', label: 'August' },
+  { value: '9', label: 'September' },
+  { value: '10', label: 'October' },
+  { value: '11', label: 'November' },
+  { value: '12', label: 'December' },
+];
+
+export default function PayslipFilters({
+  month,
+  onMonthChange,
+  year,
+  onYearChange,
+  department,
+  onDepartmentChange,
+  employee,
+  onEmployeeChange,
+  status,
+  onStatusChange,
+  searchQuery,
+  onSearchChange,
+  departments,
+  employees,
+}: PayslipFiltersProps) {
+  const currentYear = new Date().getFullYear();
+  const years = [currentYear, currentYear - 1, currentYear - 2];
+
   return (
     <div className="flex flex-wrap gap-4">
       {/* Payroll Month */}
@@ -13,22 +63,29 @@ export default function PayslipFilters() {
             Payroll Month
           </div>
         </label>
-        <select className="w-full px-3 py-2 border border-zinc-300 dark:border-zinc-700 rounded-lg bg-white dark:bg-zinc-800 text-zinc-900 dark:text-zinc-100 focus:ring-2 focus:ring-[#94cb3d] focus:border-transparent">
-          <option value="5">May</option>
-          <option value="4">April</option>
-          <option value="3">March</option>
-          <option value="2">February</option>
-          <option value="1">January</option>
+        <select
+          value={month}
+          onChange={(e) => onMonthChange(e.target.value)}
+          className="w-full px-3 py-2 border border-zinc-300 dark:border-zinc-700 rounded-lg bg-white dark:bg-zinc-800 text-zinc-900 dark:text-zinc-100 focus:ring-2 focus:ring-[#94cb3d] focus:border-transparent"
+        >
+          <option value="">All Months</option>
+          {MONTHS.map((m) => (
+            <option key={m.value} value={m.value}>{m.label}</option>
+          ))}
         </select>
       </div>
 
       {/* Payroll Year */}
-      <div className="flex-1 min-w-[140px]">
+      <div className="flex-1 min-w-[120px]">
         <label className="block text-sm font-medium text-zinc-700 dark:text-zinc-300 mb-2">Year</label>
-        <select className="w-full px-3 py-2 border border-zinc-300 dark:border-zinc-700 rounded-lg bg-white dark:bg-zinc-800 text-zinc-900 dark:text-zinc-100 focus:ring-2 focus:ring-[#94cb3d] focus:border-transparent">
-          <option value="2026">2026</option>
-          <option value="2025">2025</option>
-          <option value="2024">2024</option>
+        <select
+          value={year}
+          onChange={(e) => onYearChange(e.target.value)}
+          className="w-full px-3 py-2 border border-zinc-300 dark:border-zinc-700 rounded-lg bg-white dark:bg-zinc-800 text-zinc-900 dark:text-zinc-100 focus:ring-2 focus:ring-[#94cb3d] focus:border-transparent"
+        >
+          {years.map((y) => (
+            <option key={y} value={String(y)}>{y}</option>
+          ))}
         </select>
       </div>
 
@@ -40,46 +97,41 @@ export default function PayslipFilters() {
             Department
           </div>
         </label>
-        <select className="w-full px-3 py-2 border border-zinc-300 dark:border-zinc-700 rounded-lg bg-white dark:bg-zinc-800 text-zinc-900 dark:text-zinc-100 focus:ring-2 focus:ring-[#94cb3d] focus:border-transparent">
+        <select
+          value={department}
+          onChange={(e) => onDepartmentChange(e.target.value)}
+          className="w-full px-3 py-2 border border-zinc-300 dark:border-zinc-700 rounded-lg bg-white dark:bg-zinc-800 text-zinc-900 dark:text-zinc-100 focus:ring-2 focus:ring-[#94cb3d] focus:border-transparent"
+        >
           <option value="">All Departments</option>
-          <option value="sales">Sales</option>
-          <option value="hr">HR</option>
-          <option value="it">IT</option>
-          <option value="accounts">Accounts</option>
+          {departments.map((d) => (
+            <option key={d} value={d}>{d}</option>
+          ))}
         </select>
       </div>
 
       {/* Employee */}
       <div className="flex-1 min-w-[160px]">
         <label className="block text-sm font-medium text-zinc-700 dark:text-zinc-300 mb-2">Employee</label>
-        <select className="w-full px-3 py-2 border border-zinc-300 dark:border-zinc-700 rounded-lg bg-white dark:bg-zinc-800 text-zinc-900 dark:text-zinc-100 focus:ring-2 focus:ring-[#94cb3d] focus:border-transparent">
+        <select
+          value={employee}
+          onChange={(e) => onEmployeeChange(e.target.value)}
+          className="w-full px-3 py-2 border border-zinc-300 dark:border-zinc-700 rounded-lg bg-white dark:bg-zinc-800 text-zinc-900 dark:text-zinc-100 focus:ring-2 focus:ring-[#94cb3d] focus:border-transparent"
+        >
           <option value="">All Employees</option>
-          <option value="1">Rahul Sharma</option>
-          <option value="2">Amit Kumar</option>
-          <option value="3">Priya Singh</option>
-        </select>
-      </div>
-
-      {/* Branch */}
-      <div className="flex-1 min-w-[160px]">
-        <label className="block text-sm font-medium text-zinc-700 dark:text-zinc-300 mb-2">
-          <div className="flex items-center gap-2">
-            <MapPin className="h-4 w-4" />
-            Branch
-          </div>
-        </label>
-        <select className="w-full px-3 py-2 border border-zinc-300 dark:border-zinc-700 rounded-lg bg-white dark:bg-zinc-800 text-zinc-900 dark:text-zinc-100 focus:ring-2 focus:ring-[#94cb3d] focus:border-transparent">
-          <option value="">All Branches</option>
-          <option value="headquarters">Headquarters</option>
-          <option value="north">North Branch</option>
-          <option value="south">South Branch</option>
+          {employees.map((e) => (
+            <option key={e.id} value={e.id}>{e.name}</option>
+          ))}
         </select>
       </div>
 
       {/* Status */}
       <div className="flex-1 min-w-[140px]">
         <label className="block text-sm font-medium text-zinc-700 dark:text-zinc-300 mb-2">Status</label>
-        <select className="w-full px-3 py-2 border border-zinc-300 dark:border-zinc-700 rounded-lg bg-white dark:bg-zinc-800 text-zinc-900 dark:text-zinc-100 focus:ring-2 focus:ring-[#94cb3d] focus:border-transparent">
+        <select
+          value={status}
+          onChange={(e) => onStatusChange(e.target.value)}
+          className="w-full px-3 py-2 border border-zinc-300 dark:border-zinc-700 rounded-lg bg-white dark:bg-zinc-800 text-zinc-900 dark:text-zinc-100 focus:ring-2 focus:ring-[#94cb3d] focus:border-transparent"
+        >
           <option value="">All Status</option>
           <option value="draft">Draft</option>
           <option value="generated">Generated</option>
@@ -90,7 +142,7 @@ export default function PayslipFilters() {
       </div>
 
       {/* Search */}
-      <div className="flex-1 min-w-[250px]">
+      <div className="flex-1 min-w-[220px]">
         <label className="block text-sm font-medium text-zinc-700 dark:text-zinc-300 mb-2">
           <div className="flex items-center gap-2">
             <Search className="h-4 w-4" />
@@ -99,6 +151,8 @@ export default function PayslipFilters() {
         </label>
         <input
           type="text"
+          value={searchQuery}
+          onChange={(e) => onSearchChange(e.target.value)}
           placeholder="Employee Name, ID, Payslip Number"
           className="w-full px-3 py-2 border border-zinc-300 dark:border-zinc-700 rounded-lg bg-white dark:bg-zinc-800 text-zinc-900 dark:text-zinc-100 focus:ring-2 focus:ring-[#94cb3d] focus:border-transparent"
         />

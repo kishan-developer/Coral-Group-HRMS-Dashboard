@@ -26,9 +26,26 @@ interface Props {
   onDraftChange: (next: DailyFilterState) => void;
   onApply: () => void;
   onReset: () => void;
+  departments?: string[];
+  employees?: string[];
+  shifts?: string[];
 }
 
-export default function DailyFilters({ draft, onDraftChange, onApply, onReset }: Props) {
+export default function DailyFilters({
+  draft,
+  onDraftChange,
+  onApply,
+  onReset,
+  departments = [],
+  employees = [],
+  shifts = [],
+}: Props) {
+  const departmentOptions = ['All Departments', ...departments.filter((d) => d && d !== 'All Departments')];
+  const employeeOptions = ['All Employees', ...employees.filter((e) => e && e !== 'All Employees')];
+  const shiftOptions =
+    shifts.length > 0
+      ? ['All Shifts', ...shifts.filter((s) => s && s !== 'All Shifts')]
+      : SHIFTS;
   const set = <K extends keyof DailyFilterState>(key: K, v: DailyFilterState[K]) =>
     onDraftChange({ ...draft, [key]: v });
 
@@ -45,19 +62,19 @@ export default function DailyFilters({ draft, onDraftChange, onApply, onReset }:
         <div>
           <label className="block text-xs font-medium text-zinc-600 dark:text-zinc-400 mb-1">Department</label>
           <select className={baseSelect} value={draft.department} onChange={(e) => set('department', e.target.value)}>
-            {DEPARTMENTS.map((d) => <option key={d}>{d}</option>)}
+            {departmentOptions.map((d) => <option key={d}>{d}</option>)}
           </select>
         </div>
         <div>
           <label className="block text-xs font-medium text-zinc-600 dark:text-zinc-400 mb-1">Employee</label>
           <select className={baseSelect} value={draft.employee} onChange={(e) => set('employee', e.target.value)}>
-            {EMPLOYEES.map((e) => <option key={e}>{e}</option>)}
+            {employeeOptions.map((e) => <option key={e}>{e}</option>)}
           </select>
         </div>
         <div>
           <label className="block text-xs font-medium text-zinc-600 dark:text-zinc-400 mb-1">Shift</label>
           <select className={baseSelect} value={draft.shift} onChange={(e) => set('shift', e.target.value)}>
-            {SHIFTS.map((s) => <option key={s}>{s}</option>)}
+            {shiftOptions.map((s) => <option key={s}>{s}</option>)}
           </select>
         </div>
         <div>

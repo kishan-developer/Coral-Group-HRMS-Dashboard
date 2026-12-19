@@ -1,57 +1,42 @@
 'use client';
 
 import { useState, useEffect } from 'react';
-import { useParams, useRouter } from 'next/navigation';
+import { useParams } from 'next/navigation';
 import {
   Wallet,
   Plus,
   Search,
-  Filter,
   Eye,
-  Trash2,
   TrendingUp,
   CheckCircle2,
   Clock,
   XCircle,
   X,
-  CreditCard,
-  Building2,
 } from 'lucide-react';
 import { Card, CardContent } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
-import { getToken } from '@/lib/auth';
+import axiosInstance from '@/lib/axiosInstance';
 
 interface Expense {
   id: string;
   employeeId: string;
   employeeName: string;
   department: string;
-  category: 'Salary' | 'Travel' | 'Training' | 'Office' | 'Equipment' | 'Other';
+  category: string;
   description: string;
   amount: number;
   date: string;
-  status: 'Approved' | 'Pending' | 'Rejected';
-  paymentMethod: 'Bank Transfer' | 'Cash' | 'Credit Card' | 'Cheque';
-  approvedBy?: string;
-  receiptUrl?: string;
+  status: 'Approved' | 'Pending' | 'Rejected' | 'Paid' | 'Forwarded to Payroll';
 }
 
 export default function ExpensesPage() {
   const params = useParams();
-  const router = useRouter();
   const userId = params.userId as string;
-  const BACKEND_URL = process.env.NEXT_PUBLIC_API_URL || '';
 
-  const [expenses, setExpenses] = useState<Expense[]>([
-    { id: '1', employeeId: 'EMP001', employeeName: 'John Smith', department: 'Engineering', category: 'Salary', description: 'June 2026 Salary Disbursal', amount: 107960, date: '2026-06-30', status: 'Approved', paymentMethod: 'Bank Transfer', approvedBy: 'Accounts Manager' },
-    { id: '2', employeeId: 'EMP002', employeeName: 'Sarah Johnson', department: 'HR & Operations', category: 'Salary', description: 'June 2026 Salary Disbursal', amount: 87742, date: '2026-06-30', status: 'Approved', paymentMethod: 'Bank Transfer', approvedBy: 'Accounts Manager' },
-    { id: '3', employeeId: 'EMP003', employeeName: 'Mike Brown', department: 'Sales & Growth', category: 'Travel', description: 'Client Meeting Travel - Mumbai', amount: 15000, date: '2026-06-25', status: 'Pending', paymentMethod: 'Credit Card' },
-    { id: '4', employeeId: 'EMP004', employeeName: 'Emily Davis', department: 'Engineering', category: 'Training', description: 'AWS Certification Training', amount: 25000, date: '2026-06-20', status: 'Approved', paymentMethod: 'Bank Transfer', approvedBy: 'HR Manager' },
-    { id: '5', employeeId: 'EMP005', employeeName: 'David Wilson', department: 'Finance & Accounts', category: 'Equipment', description: 'Office Hardware Purchase', amount: 45000, date: '2026-06-15', status: 'Rejected', paymentMethod: 'Cheque', approvedBy: 'Finance Manager' },
-    { id: '6', employeeId: 'EMP001', employeeName: 'John Smith', department: 'Engineering', category: 'Office', description: 'Stationery & Consumables', amount: 5000, date: '2026-06-10', status: 'Approved', paymentMethod: 'Cash', approvedBy: 'Office Manager' },
-  ]);
-
+  const [expenses, setExpenses] = useState<Expense[]>([]);
+  const [employees, setEmployees] = useState<any[]>([]);
+  const [loading, setLoading] = useState(true);
   const [selectedDepartment, setSelectedDepartment] = useState('All');
   const [selectedCategory, setSelectedCategory] = useState('All');
   const [selectedStatus, setSelectedStatus] = useState('All');
@@ -63,13 +48,10 @@ export default function ExpensesPage() {
 
   const [formData, setFormData] = useState({
     employeeId: '',
-    employeeName: '',
-    department: '',
-    category: 'Salary' as Expense['category'],
+    category: 'Travel',
     description: '',
-    amount: 0,
+    amount: '',
     date: new Date().toISOString().split('T')[0],
-    paymentMethod: 'Bank Transfer' as Expense['paymentMethod'],
   });
 
   useEffect(() => {
@@ -77,32 +59,60 @@ export default function ExpensesPage() {
   }, [userId]);
 
   const fetchExpensesFromBackend = async () => {
+    setLoading(true);
     try {
-      const token = getToken();
-      const headers: Record<string, string> = { 'Content-Type': 'application/json' };
-      if (token) headers['Authorization'] = `Bearer ${token}`;
+      const [reimbRes, empRes] = await Promise.allSettled([
+        axiosInstance.get('/reimbursements', { params: { page: 1, pageSize: 100 } }),
+        axiosInstance.get('/employees'),
+      ]);
 
-      const response = await fetch(`${BACKEND_URL}/api/v1/payroll/reimbursement`, { headers });
-      const data = await response.json();
+      const empList: any[] =
+        empRes.status === 'fulfilled' && Array.isArray(empRes.value.data?.data)
+          ? empRes.value.data.data
+          : [];
+      setEmployees(empList);
 
-      if (data.success && data.data && Array.isArray(data.data.items) && data.data.items.length > 0) {
-        const liveItems: Expense[] = data.data.items.map((item: any, idx: number) => ({
-          id: item._id || `exp-${idx}`,
-          employeeId: item.employeeId?.employeeId || `EMP00${idx + 1}`,
-          employeeName: `${item.employeeId?.firstName || 'Staff'} ${item.employeeId?.lastName || ''}`.trim(),
-          department: item.employeeId?.departmentId || 'General',
-          category: (item.expenseType as any) || 'Other',
-          description: item.purpose || 'Expense Disbursal',
-          amount: item.amountClaimed || 12000,
-          date: item.submittedOn ? item.submittedOn.split('T')[0] : '2026-06-25',
-          status: item.status === 'Paid' ? 'Approved' : 'Pending',
-          paymentMethod: 'Bank Transfer',
-          approvedBy: 'Accounts Manager',
-        }));
-        setExpenses((prev) => [...liveItems, ...prev.slice(0, 2)]);
-      }
+      const empMap = new Map<string, any>();
+      empList.forEach((e) => {
+        if (e._id) empMap.set(String(e._id), e);
+        if (e.employeeId) empMap.set(String(e.employeeId), e);
+      });
+
+      const items: any[] =
+        reimbRes.status === 'fulfilled' && Array.isArray(reimbRes.value.data?.data?.items)
+          ? reimbRes.value.data.data.items
+          : [];
+
+      const liveItems: Expense[] = items.map((item: any) => {
+        const rawEmp = item.employeeId;
+        const empObj =
+          typeof rawEmp === 'object' && rawEmp !== null ? rawEmp : empMap.get(String(rawEmp));
+        return {
+          id: item._id,
+          employeeId: empObj?.employeeId || (typeof rawEmp === 'string' ? rawEmp : ''),
+          employeeName:
+            empObj
+              ? `${empObj.firstName || ''} ${empObj.lastName || ''}`.trim() || empObj.email || 'Employee'
+              : 'Employee',
+          department: empObj?.department || 'Unassigned',
+          category: item.claimType || 'Other',
+          description: item.description || '-',
+          amount: Number(item.amountClaimed) || 0,
+          date: item.claimDate
+            ? String(item.claimDate).split('T')[0]
+            : item.submittedOn
+            ? String(item.submittedOn).split('T')[0]
+            : '',
+          status: item.status || 'Pending',
+        };
+      });
+
+      setExpenses(liveItems);
     } catch (error) {
-      console.error('Error fetching expenses from backend API:', error);
+      console.error('Error fetching expenses:', error);
+      setExpenses([]);
+    } finally {
+      setLoading(false);
     }
   };
 
@@ -119,39 +129,62 @@ export default function ExpensesPage() {
     }).format(amount);
   };
 
-  const handleAdd = () => {
-    if (!formData.employeeName || !formData.description || formData.amount === 0) return;
-
-    const newExpense: Expense = {
-      id: Date.now().toString(),
-      ...formData,
-      status: 'Pending',
-    };
-
-    setExpenses([newExpense, ...expenses]);
-    setShowAddForm(false);
-    showToast('New expense entry recorded!', 'success');
+  const handleAdd = async () => {
+    if (!formData.employeeId || !formData.amount) {
+      showToast('Please select an employee and amount.', 'info');
+      return;
+    }
+    try {
+      await axiosInstance.post('/reimbursements', {
+        employeeId: formData.employeeId,
+        claimType: formData.category,
+        claimDate: formData.date,
+        amountClaimed: Number(formData.amount),
+        description: formData.description,
+      });
+      setShowAddForm(false);
+      setFormData({
+        employeeId: '',
+        category: 'Travel',
+        description: '',
+        amount: '',
+        date: new Date().toISOString().split('T')[0],
+      });
+      showToast('New expense entry recorded!', 'success');
+      fetchExpensesFromBackend();
+    } catch (error) {
+      console.error('Error recording expense:', error);
+      showToast('Failed to record expense.', 'info');
+    }
   };
 
-  const handleDelete = (id: string, name: string) => {
-    setExpenses(expenses.filter((e) => e.id !== id));
-    showToast(`Deleted expense entry for ${name}`, 'info');
+  const handleApprove = async (id: string, name: string) => {
+    try {
+      await axiosInstance.post(`/reimbursements/${id}/approve`);
+      setExpenses((prev) => prev.map((e) => (e.id === id ? { ...e, status: 'Approved' } : e)));
+      showToast(`Approved expense payout for ${name}!`, 'success');
+    } catch (error) {
+      console.error('Error approving expense:', error);
+      showToast('Failed to approve expense.', 'info');
+    }
   };
 
-  const handleApprove = (id: string, name: string) => {
-    setExpenses(
-      expenses.map((e) => (e.id === id ? { ...e, status: 'Approved', approvedBy: 'Accounts Manager' } : e))
-    );
-    showToast(`Approved expense payout for ${name}!`, 'success');
+  const handleReject = async (id: string, name: string) => {
+    try {
+      await axiosInstance.post(`/reimbursements/${id}/reject`, { rejectionReason: 'Rejected by Accounts' });
+      setExpenses((prev) => prev.map((e) => (e.id === id ? { ...e, status: 'Rejected' } : e)));
+      showToast(`Rejected expense for ${name}`, 'info');
+    } catch (error) {
+      console.error('Error rejecting expense:', error);
+      showToast('Failed to reject expense.', 'info');
+    }
   };
 
-  const handleReject = (id: string, name: string) => {
-    setExpenses(expenses.map((e) => (e.id === id ? { ...e, status: 'Rejected' } : e)));
-    showToast(`Rejected expense for ${name}`, 'info');
-  };
+  const departments = Array.from(new Set(expenses.map((e) => e.department).filter(Boolean)));
+  const categories = Array.from(new Set(expenses.map((e) => e.category).filter(Boolean)));
 
   const filteredExpenses = expenses.filter((e) => {
-    const matchesDepartment = selectedDepartment === 'All' || e.department.includes(selectedDepartment);
+    const matchesDepartment = selectedDepartment === 'All' || e.department === selectedDepartment;
     const matchesCategory = selectedCategory === 'All' || e.category === selectedCategory;
     const matchesStatus = selectedStatus === 'All' || e.status === selectedStatus;
     const matchesSearch =
@@ -163,12 +196,15 @@ export default function ExpensesPage() {
   });
 
   const totalExpenses = filteredExpenses.reduce((sum, e) => sum + e.amount, 0);
-  const approvedExpenses = filteredExpenses.filter((e) => e.status === 'Approved').reduce((sum, e) => sum + e.amount, 0);
-  const pendingExpenses = filteredExpenses.filter((e) => e.status === 'Pending').reduce((sum, e) => sum + e.amount, 0);
+  const approvedExpenses = filteredExpenses
+    .filter((e) => e.status === 'Approved' || e.status === 'Paid')
+    .reduce((sum, e) => sum + e.amount, 0);
+  const pendingExpenses = filteredExpenses
+    .filter((e) => e.status === 'Pending' || e.status === 'Forwarded to Payroll')
+    .reduce((sum, e) => sum + e.amount, 0);
 
   return (
     <div className="space-y-6 font-sans">
-      {/* Toast Alert */}
       {toast && (
         <div
           className={`fixed top-4 right-4 z-50 px-4 py-3 rounded-lg shadow-lg text-white font-medium flex items-center gap-2 ${
@@ -180,7 +216,6 @@ export default function ExpensesPage() {
         </div>
       )}
 
-      {/* Header Banner */}
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 bg-white dark:bg-zinc-900 p-6 rounded-lg border border-zinc-200/80 dark:border-zinc-800 shadow-sm">
         <div>
           <div className="flex items-center gap-2">
@@ -203,7 +238,6 @@ export default function ExpensesPage() {
         </Button>
       </div>
 
-      {/* Metric Summary Cards */}
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
         <Card className="rounded-xl border-zinc-200/80 dark:border-zinc-800">
           <CardContent className="p-5 flex items-center justify-between">
@@ -242,7 +276,6 @@ export default function ExpensesPage() {
         </Card>
       </div>
 
-      {/* Filter and Search Bar */}
       <div className="flex flex-col sm:flex-row items-center justify-between gap-4 bg-white dark:bg-zinc-900 p-4 rounded-lg border border-zinc-200/80 dark:border-zinc-800 shadow-sm">
         <div className="relative w-full sm:w-80">
           <Search className="absolute left-3 top-2.5 h-4 w-4 text-zinc-400" />
@@ -262,10 +295,11 @@ export default function ExpensesPage() {
             className="px-3.5 py-2 text-xs font-semibold rounded-lg border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-800 text-zinc-900 dark:text-zinc-50"
           >
             <option value="All">All Departments</option>
-            <option value="Engineering">Engineering</option>
-            <option value="HR">HR & Operations</option>
-            <option value="Sales">Sales & Growth</option>
-            <option value="Finance">Finance & Accounts</option>
+            {departments.map((d) => (
+              <option key={d} value={d}>
+                {d}
+              </option>
+            ))}
           </select>
 
           <select
@@ -274,11 +308,11 @@ export default function ExpensesPage() {
             className="px-3.5 py-2 text-xs font-semibold rounded-lg border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-800 text-zinc-900 dark:text-zinc-50"
           >
             <option value="All">All Categories</option>
-            <option value="Salary">Salary</option>
-            <option value="Travel">Travel</option>
-            <option value="Training">Training</option>
-            <option value="Office">Office</option>
-            <option value="Equipment">Equipment</option>
+            {categories.map((c) => (
+              <option key={c} value={c}>
+                {c}
+              </option>
+            ))}
           </select>
 
           <select
@@ -287,14 +321,14 @@ export default function ExpensesPage() {
             className="px-3.5 py-2 text-xs font-semibold rounded-lg border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-800 text-zinc-900 dark:text-zinc-50"
           >
             <option value="All">All Statuses</option>
-            <option value="Approved">Approved</option>
             <option value="Pending">Pending</option>
+            <option value="Approved">Approved</option>
+            <option value="Paid">Paid</option>
             <option value="Rejected">Rejected</option>
           </select>
         </div>
       </div>
 
-      {/* Enhanced Expense Table */}
       <Card className="rounded-lg">
         <CardContent className="p-0">
           <div className="overflow-x-auto">
@@ -312,106 +346,210 @@ export default function ExpensesPage() {
                 </tr>
               </thead>
               <tbody className="divide-y divide-zinc-200 dark:divide-zinc-800">
-                {filteredExpenses.map((expense) => (
-                  <tr key={expense.id} className="hover:bg-zinc-50/60 dark:hover:bg-zinc-950/40 transition-colors">
-                    <td className="px-4 py-3.5">
-                      <p className="text-xs font-bold text-zinc-900 dark:text-zinc-50">{expense.employeeName}</p>
-                      <span className="text-[10px] font-mono text-zinc-500">{expense.employeeId}</span>
+                {loading ? (
+                  <tr>
+                    <td colSpan={8} className="px-4 py-8 text-center text-xs text-zinc-500">
+                      Loading expenses...
                     </td>
-                    <td className="px-4 py-3.5 text-xs text-zinc-700 dark:text-zinc-300">{expense.department}</td>
-                    <td className="px-4 py-3.5">
-                      <Badge variant="secondary" className="text-[10px] font-bold uppercase">
-                        {expense.category}
-                      </Badge>
+                  </tr>
+                ) : filteredExpenses.length === 0 ? (
+                  <tr>
+                    <td colSpan={8} className="px-4 py-8 text-center text-xs text-zinc-500">
+                      No records found.
                     </td>
-                    <td className="px-4 py-3.5 text-xs text-zinc-500 max-w-xs truncate">{expense.description}</td>
-                    <td className="px-4 py-3.5 text-xs font-bold text-[#94cb3d] font-mono">
-                      {formatCurrency(expense.amount)}
-                    </td>
-                    <td className="px-4 py-3.5 text-xs text-zinc-500 font-mono">{expense.date}</td>
-                    <td className="px-4 py-3.5">
-                      <Badge
-                        variant={
-                          expense.status === 'Approved'
-                            ? 'success'
-                            : expense.status === 'Rejected'
-                            ? 'destructive'
-                            : 'brand'
-                        }
-                        className="text-[10px] uppercase font-bold"
-                      >
-                        {expense.status}
-                      </Badge>
-                    </td>
-                    <td className="px-4 py-3.5 text-right whitespace-nowrap">
-                      <div className="flex items-center justify-end gap-1.5">
-                        {/* View Action with Hover Tooltip */}
-                        <div className="relative group">
+                  </tr>
+                ) : (
+                  filteredExpenses.map((expense) => (
+                    <tr key={expense.id} className="hover:bg-zinc-50/60 dark:hover:bg-zinc-950/40 transition-colors">
+                      <td className="px-4 py-3.5">
+                        <p className="text-xs font-bold text-zinc-900 dark:text-zinc-50">{expense.employeeName}</p>
+                        <span className="text-[10px] font-mono text-zinc-500">{expense.employeeId}</span>
+                      </td>
+                      <td className="px-4 py-3.5 text-xs text-zinc-700 dark:text-zinc-300">{expense.department}</td>
+                      <td className="px-4 py-3.5">
+                        <Badge variant="secondary" className="text-[10px] font-bold uppercase">
+                          {expense.category}
+                        </Badge>
+                      </td>
+                      <td className="px-4 py-3.5 text-xs text-zinc-500 max-w-xs truncate">{expense.description}</td>
+                      <td className="px-4 py-3.5 text-xs font-bold text-[#94cb3d] font-mono">
+                        {formatCurrency(expense.amount)}
+                      </td>
+                      <td className="px-4 py-3.5 text-xs text-zinc-500 font-mono">{expense.date || '-'}</td>
+                      <td className="px-4 py-3.5">
+                        <Badge
+                          variant={
+                            expense.status === 'Approved' || expense.status === 'Paid'
+                              ? 'success'
+                              : expense.status === 'Rejected'
+                              ? 'destructive'
+                              : 'brand'
+                          }
+                          className="text-[10px] uppercase font-bold"
+                        >
+                          {expense.status}
+                        </Badge>
+                      </td>
+                      <td className="px-4 py-3.5 text-right whitespace-nowrap">
+                        <div className="flex items-center justify-end gap-1.5">
                           <button
                             onClick={() => {
                               setSelectedExpense(expense);
                               setShowViewModal(true);
                             }}
                             className="p-1.5 rounded-md hover:bg-zinc-100 dark:hover:bg-zinc-800 text-emerald-600 transition-colors"
+                            title="View Expense Details"
                           >
                             <Eye className="h-4 w-4" />
                           </button>
-                          <span className="absolute bottom-full mb-1.5 left-1/2 -translate-x-1/2 hidden group-hover:flex items-center px-2 py-1 bg-zinc-900 text-white text-[10px] font-bold rounded shadow-md whitespace-nowrap z-30 pointer-events-none">
-                            View Expense Details
-                          </span>
-                        </div>
 
-                        {expense.status === 'Pending' && (
-                          <>
-                            {/* Approve Action */}
-                            <div className="relative group">
+                          {expense.status === 'Pending' && (
+                            <>
                               <button
                                 onClick={() => handleApprove(expense.id, expense.employeeName)}
                                 className="p-1.5 rounded-md hover:bg-zinc-100 dark:hover:bg-zinc-800 text-[#94cb3d] transition-colors"
+                                title="Approve Payout"
                               >
                                 <CheckCircle2 className="h-4 w-4" />
                               </button>
-                              <span className="absolute bottom-full mb-1.5 left-1/2 -translate-x-1/2 hidden group-hover:flex items-center px-2 py-1 bg-zinc-900 text-white text-[10px] font-bold rounded shadow-md whitespace-nowrap z-30 pointer-events-none">
-                                Approve Payout
-                              </span>
-                            </div>
-
-                            {/* Reject Action */}
-                            <div className="relative group">
                               <button
                                 onClick={() => handleReject(expense.id, expense.employeeName)}
                                 className="p-1.5 rounded-md hover:bg-zinc-100 dark:hover:bg-zinc-800 text-red-500 transition-colors"
+                                title="Reject Expense"
                               >
                                 <XCircle className="h-4 w-4" />
                               </button>
-                              <span className="absolute bottom-full mb-1.5 left-1/2 -translate-x-1/2 hidden group-hover:flex items-center px-2 py-1 bg-zinc-900 text-white text-[10px] font-bold rounded shadow-md whitespace-nowrap z-30 pointer-events-none">
-                                Reject Expense
-                              </span>
-                            </div>
-                          </>
-                        )}
-
-                        {/* Delete Action */}
-                        <div className="relative group">
-                          <button
-                            onClick={() => handleDelete(expense.id, expense.employeeName)}
-                            className="p-1.5 rounded-md hover:bg-zinc-100 dark:hover:bg-zinc-800 text-zinc-400 hover:text-red-500 transition-colors"
-                          >
-                            <Trash2 className="h-4 w-4" />
-                          </button>
-                          <span className="absolute bottom-full mb-1.5 left-1/2 -translate-x-1/2 hidden group-hover:flex items-center px-2 py-1 bg-zinc-900 text-white text-[10px] font-bold rounded shadow-md whitespace-nowrap z-30 pointer-events-none">
-                            Delete Record
-                          </span>
+                            </>
+                          )}
                         </div>
-                      </div>
-                    </td>
-                  </tr>
-                ))}
+                      </td>
+                    </tr>
+                  ))
+                )}
               </tbody>
             </table>
           </div>
         </CardContent>
       </Card>
+
+      {showAddForm && (
+        <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4">
+          <div className="bg-white dark:bg-zinc-900 rounded-lg border border-zinc-200 dark:border-zinc-800 p-6 max-w-md w-full space-y-4">
+            <div className="flex justify-between items-center">
+              <h3 className="text-base font-bold text-zinc-900 dark:text-zinc-50">Record New Expense</h3>
+              <button onClick={() => setShowAddForm(false)} className="text-zinc-400 hover:text-zinc-600">
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+            <div className="space-y-3 text-xs">
+              <div>
+                <label className="block font-semibold text-zinc-700 dark:text-zinc-300 mb-1">Employee</label>
+                <select
+                  value={formData.employeeId}
+                  onChange={(e) => setFormData({ ...formData, employeeId: e.target.value })}
+                  className="w-full px-3 py-2 rounded-lg border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-800 text-zinc-900 dark:text-zinc-50"
+                >
+                  <option value="">Select Employee</option>
+                  {employees.map((emp) => (
+                    <option key={emp._id} value={emp._id}>
+                      {`${emp.firstName || ''} ${emp.lastName || ''}`.trim() || emp.email} ({emp.employeeId})
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div>
+                <label className="block font-semibold text-zinc-700 dark:text-zinc-300 mb-1">Category</label>
+                <select
+                  value={formData.category}
+                  onChange={(e) => setFormData({ ...formData, category: e.target.value })}
+                  className="w-full px-3 py-2 rounded-lg border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-800 text-zinc-900 dark:text-zinc-50"
+                >
+                  <option value="Travel">Travel</option>
+                  <option value="Medical">Medical</option>
+                  <option value="Training">Training</option>
+                  <option value="Office">Office</option>
+                  <option value="Equipment">Equipment</option>
+                  <option value="Other">Other</option>
+                </select>
+              </div>
+              <div>
+                <label className="block font-semibold text-zinc-700 dark:text-zinc-300 mb-1">Amount (INR)</label>
+                <input
+                  type="number"
+                  value={formData.amount}
+                  onChange={(e) => setFormData({ ...formData, amount: e.target.value })}
+                  className="w-full px-3 py-2 rounded-lg border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-800 text-zinc-900 dark:text-zinc-50"
+                />
+              </div>
+              <div>
+                <label className="block font-semibold text-zinc-700 dark:text-zinc-300 mb-1">Date</label>
+                <input
+                  type="date"
+                  value={formData.date}
+                  onChange={(e) => setFormData({ ...formData, date: e.target.value })}
+                  className="w-full px-3 py-2 rounded-lg border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-800 text-zinc-900 dark:text-zinc-50"
+                />
+              </div>
+              <div>
+                <label className="block font-semibold text-zinc-700 dark:text-zinc-300 mb-1">Description</label>
+                <textarea
+                  rows={3}
+                  value={formData.description}
+                  onChange={(e) => setFormData({ ...formData, description: e.target.value })}
+                  className="w-full px-3 py-2 rounded-lg border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-800 text-zinc-900 dark:text-zinc-50"
+                />
+              </div>
+            </div>
+            <div className="flex justify-end gap-2 pt-2">
+              <Button variant="outline" size="sm" onClick={() => setShowAddForm(false)}>
+                Cancel
+              </Button>
+              <Button size="sm" onClick={handleAdd} className="bg-[#94cb3d] text-white hover:bg-[#82b632]">
+                Save Expense
+              </Button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {showViewModal && selectedExpense && (
+        <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4">
+          <div className="bg-white dark:bg-zinc-900 rounded-lg border border-zinc-200 dark:border-zinc-800 p-6 max-w-md w-full space-y-3 text-sm">
+            <div className="flex justify-between items-center">
+              <h3 className="text-base font-bold text-zinc-900 dark:text-zinc-50">Expense Details</h3>
+              <button onClick={() => setShowViewModal(false)} className="text-zinc-400 hover:text-zinc-600">
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+            <p className="text-zinc-600 dark:text-zinc-400">
+              Employee: <span className="font-medium text-zinc-900 dark:text-zinc-50">{selectedExpense.employeeName} ({selectedExpense.employeeId})</span>
+            </p>
+            <p className="text-zinc-600 dark:text-zinc-400">
+              Department: <span className="font-medium text-zinc-900 dark:text-zinc-50">{selectedExpense.department}</span>
+            </p>
+            <p className="text-zinc-600 dark:text-zinc-400">
+              Category: <span className="font-medium text-zinc-900 dark:text-zinc-50">{selectedExpense.category}</span>
+            </p>
+            <p className="text-zinc-600 dark:text-zinc-400">
+              Amount: <span className="font-medium text-[#94cb3d]">{formatCurrency(selectedExpense.amount)}</span>
+            </p>
+            <p className="text-zinc-600 dark:text-zinc-400">
+              Date: <span className="font-medium text-zinc-900 dark:text-zinc-50">{selectedExpense.date || '-'}</span>
+            </p>
+            <p className="text-zinc-600 dark:text-zinc-400">
+              Status: <span className="font-medium text-zinc-900 dark:text-zinc-50">{selectedExpense.status}</span>
+            </p>
+            <p className="text-zinc-600 dark:text-zinc-400">
+              Description: <span className="font-medium text-zinc-900 dark:text-zinc-50">{selectedExpense.description}</span>
+            </p>
+            <div className="flex justify-end pt-2">
+              <Button variant="outline" size="sm" onClick={() => setShowViewModal(false)}>
+                Close
+              </Button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

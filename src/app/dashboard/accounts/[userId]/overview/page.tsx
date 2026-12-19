@@ -11,33 +11,53 @@ import {
   Users,
   CheckCircle2,
   Clock,
-  AlertCircle,
-  TrendingUp,
   ArrowUpRight,
-  ShieldCheck,
   Calendar,
 } from 'lucide-react';
 import { Card, CardContent } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
-import { getToken } from '@/lib/auth';
+import axiosInstance from '@/lib/axiosInstance';
+
+interface ActivityItem {
+  id: string;
+  title: string;
+  subtitle: string;
+  type: 'reimbursement' | 'loan' | 'payslip';
+}
 
 export default function AccountsManagerOverviewPage() {
   const params = useParams();
   const router = useRouter();
   const userId = params.userId as string;
-  const BACKEND_URL = (process.env.NEXT_PUBLIC_API_URL || '').replace(/\/api\/v1\/?$/, '');
 
   const [loading, setLoading] = useState(true);
   const [stats, setStats] = useState({
-    totalEmployees: 150,
-    totalMonthlyPayroll: 24500000,
-    pendingSalaryProcessing: 12,
-    pendingReimbursements: 8,
-    generatedPayslips: 138,
-    payrollCostThisMonth: 24500000,
-    pfContributions: 2450000,
-    esiContributions: 735000,
+    totalEmployees: 0,
+    totalMonthlyPayroll: 0,
+    pendingSalaryProcessing: 0,
+    pendingReimbursements: 0,
+    generatedPayslips: 0,
+    payrollCostThisMonth: 0,
+    pfContributions: 0,
+    esiContributions: 0,
+  });
+  const [recentActivities, setRecentActivities] = useState<ActivityItem[]>([]);
+
+  const now = new Date();
+  const lastDayOfMonth = new Date(now.getFullYear(), now.getMonth() + 1, 0);
+  const nextDisbursalDay = lastDayOfMonth.getDate();
+  const ordinalSuffix =
+    nextDisbursalDay % 10 === 1 && nextDisbursalDay !== 11
+      ? 'st'
+      : nextDisbursalDay % 10 === 2 && nextDisbursalDay !== 12
+      ? 'nd'
+      : nextDisbursalDay % 10 === 3 && nextDisbursalDay !== 13
+      ? 'rd'
+      : 'th';
+  const nextDisbursalMonthYear = lastDayOfMonth.toLocaleDateString('en-US', {
+    month: 'long',
+    year: 'numeric',
   });
 
   useEffect(() => {
@@ -45,20 +65,101 @@ export default function AccountsManagerOverviewPage() {
   }, [userId]);
 
   const fetchAccountsOverviewData = async () => {
+    setLoading(true);
     try {
-      const token = getToken();
-      const headers: Record<string, string> = { 'Content-Type': 'application/json' };
-      if (token) headers['Authorization'] = `Bearer ${token}`;
+      const currentMonth = now.getMonth() + 1;
+      const currentYear = now.getFullYear();
 
-      const response = await fetch(`${BACKEND_URL}/api/v1/payroll/report`, { headers });
-      const data = await response.json();
-      if (data.success && Array.isArray(data.data) && data.data.length > 0) {
-        setStats((prev) => ({
-          ...prev,
-          totalEmployees: data.data.length,
-          generatedPayslips: data.data.filter((item: any) => item.daysPresent > 0).length,
-        }));
-      }
+      const [employeesRes, payrollReportRes, reimbursementsRes, payslipsRes, loansRes] =
+        await Promise.allSettled([
+          axiosInstance.get('/employees'),
+          axiosInstance.get('/payroll/report', {
+            params: { month: currentMonth, year: currentYear },
+          }),
+          axiosInstance.get('/reimbursements', { params: { page: 1, pageSize: 100 } }),
+          axiosInstance.get('/payslips', {
+            params: { month: currentMonth, year: currentYear, page: 1, pageSize: 100 },
+          }),
+          axiosInstance.get('/loans', { params: { page: 1, pageSize: 20 } }),
+        ]);
+
+      const employees: any[] =
+        employeesRes.status === 'fulfilled' && Array.isArray(employeesRes.value.data?.data)
+          ? employeesRes.value.data.data
+          : [];
+
+      const reportRows: any[] =
+        payrollReportRes.status === 'fulfilled' && Array.isArray(payrollReportRes.value.data?.data)
+          ? payrollReportRes.value.data.data
+          : [];
+
+      const reimbursements: any[] =
+        reimbursementsRes.status === 'fulfilled' &&
+        Array.isArray(reimbursementsRes.value.data?.data?.items)
+          ? reimbursementsRes.value.data.data.items
+          : [];
+
+      const payslipsData =
+        payslipsRes.status === 'fulfilled' ? payslipsRes.value.data?.data : null;
+      const payslipsTotal =
+        payslipsData?.pagination?.total ??
+        (Array.isArray(payslipsData?.items) ? payslipsData.items.length : 0);
+
+      const loans: any[] =
+        loansRes.status === 'fulfilled' && Array.isArray(loansRes.value.data?.data?.items)
+          ? loansRes.value.data.data.items
+          : [];
+
+      const totalEmployees = employees.length;
+      const totalMonthlyPayroll = employees.reduce(
+        (sum, emp) => sum + (Number(emp.salary) || 0),
+        0
+      );
+      const processedCount = reportRows.filter((item) => (item.daysPresent || 0) > 0).length;
+      const pendingSalaryProcessing = Math.max(0, totalEmployees - processedCount);
+      const pendingReimbursements = reimbursements.filter(
+        (r) => r.status === 'Pending' || r.status === 'Forwarded to Payroll'
+      ).length;
+
+      const pfContributions = employees.reduce(
+        (sum, emp) => sum + (emp.pfNumber && emp.salary ? Math.round(Number(emp.salary) * 0.12) : 0),
+        0
+      );
+      const esiContributions = employees.reduce(
+        (sum, emp) => sum + (emp.esiNumber && emp.salary ? Math.round(Number(emp.salary) * 0.0325) : 0),
+        0
+      );
+
+      setStats({
+        totalEmployees,
+        totalMonthlyPayroll,
+        pendingSalaryProcessing,
+        pendingReimbursements,
+        generatedPayslips: payslipsTotal,
+        payrollCostThisMonth: totalMonthlyPayroll,
+        pfContributions,
+        esiContributions,
+      });
+
+      const activities: ActivityItem[] = [];
+      reimbursements.slice(0, 3).forEach((item: any) => {
+        activities.push({
+          id: `reimb-${item._id}`,
+          title: `${item.claimType || 'Reimbursement'} Claim (${item.status})`,
+          subtitle: `${formatCurrency(Number(item.amountClaimed) || 0)} — ${item.description || 'Submitted claim'}`,
+          type: 'reimbursement',
+        });
+      });
+      loans.slice(0, 2).forEach((loan: any) => {
+        activities.push({
+          id: `loan-${loan._id}`,
+          title: `${loan.loanType || 'Employee'} Loan (${loan.status})`,
+          subtitle: `${formatCurrency(Number(loan.amount) || 0)} for ${loan.tenureMonths || 0} months`,
+          type: 'loan',
+        });
+      });
+
+      setRecentActivities(activities.slice(0, 4));
     } catch (error) {
       console.error('Error fetching accounts overview stats:', error);
     } finally {
@@ -108,7 +209,9 @@ export default function AccountsManagerOverviewPage() {
               <p className="text-xs font-medium text-zinc-500 uppercase">Active Workforce</p>
               <Users className="h-4 w-4 text-blue-500" />
             </div>
-            <p className="text-2xl font-bold text-zinc-900 dark:text-zinc-50 mt-1">{stats.totalEmployees}</p>
+            <p className="text-2xl font-bold text-zinc-900 dark:text-zinc-50 mt-1">
+              {loading ? '...' : stats.totalEmployees}
+            </p>
             <span className="text-[10px] text-zinc-400">Total Enrolled Employees</span>
           </CardContent>
         </Card>
@@ -119,7 +222,9 @@ export default function AccountsManagerOverviewPage() {
               <p className="text-xs font-medium text-zinc-500 uppercase">Total Monthly Payroll</p>
               <Wallet className="h-4 w-4 text-[#94cb3d]" />
             </div>
-            <p className="text-2xl font-bold text-[#94cb3d] mt-1">{formatCurrency(stats.totalMonthlyPayroll)}</p>
+            <p className="text-2xl font-bold text-[#94cb3d] mt-1">
+              {loading ? '...' : formatCurrency(stats.totalMonthlyPayroll)}
+            </p>
             <span className="text-[10px] text-emerald-600 font-bold">Gross Salary Disbursal</span>
           </CardContent>
         </Card>
@@ -130,7 +235,9 @@ export default function AccountsManagerOverviewPage() {
               <p className="text-xs font-medium text-zinc-500 uppercase">Pending Processing</p>
               <Clock className="h-4 w-4 text-amber-500" />
             </div>
-            <p className="text-2xl font-bold text-amber-500 mt-1">{stats.pendingSalaryProcessing} Shifts</p>
+            <p className="text-2xl font-bold text-amber-500 mt-1">
+              {loading ? '...' : `${stats.pendingSalaryProcessing} Employees`}
+            </p>
             <span className="text-[10px] text-amber-600 font-bold">Awaiting Accounts Sign-Off</span>
           </CardContent>
         </Card>
@@ -141,7 +248,9 @@ export default function AccountsManagerOverviewPage() {
               <p className="text-xs font-medium text-zinc-500 uppercase">Reimbursement Claims</p>
               <CreditCard className="h-4 w-4 text-purple-500" />
             </div>
-            <p className="text-2xl font-bold text-purple-500 mt-1">{stats.pendingReimbursements} Claims</p>
+            <p className="text-2xl font-bold text-purple-500 mt-1">
+              {loading ? '...' : `${stats.pendingReimbursements} Claims`}
+            </p>
             <span className="text-[10px] text-zinc-400">Pending Finance Review</span>
           </CardContent>
         </Card>
@@ -151,24 +260,32 @@ export default function AccountsManagerOverviewPage() {
       <div className="grid grid-cols-1 sm:grid-cols-4 gap-4">
         <div className="bg-white dark:bg-zinc-900 rounded-xl border border-zinc-200/80 dark:border-zinc-800 p-5">
           <p className="text-xs font-medium text-zinc-500 uppercase">Generated Payslips</p>
-          <p className="text-xl font-bold text-zinc-900 dark:text-zinc-50 mt-1">{stats.generatedPayslips}</p>
+          <p className="text-xl font-bold text-zinc-900 dark:text-zinc-50 mt-1">
+            {loading ? '...' : stats.generatedPayslips}
+          </p>
         </div>
         <div className="bg-white dark:bg-zinc-900 rounded-xl border border-zinc-200/80 dark:border-zinc-800 p-5">
           <p className="text-xs font-medium text-zinc-500 uppercase">Payroll Cost This Month</p>
-          <p className="text-xl font-bold text-zinc-900 dark:text-zinc-50 mt-1">{formatCurrency(stats.payrollCostThisMonth)}</p>
+          <p className="text-xl font-bold text-zinc-900 dark:text-zinc-50 mt-1">
+            {loading ? '...' : formatCurrency(stats.payrollCostThisMonth)}
+          </p>
         </div>
         <div className="bg-white dark:bg-zinc-900 rounded-xl border border-zinc-200/80 dark:border-zinc-800 p-5">
           <p className="text-xs font-medium text-zinc-500 uppercase">PF Statutory Deposit</p>
-          <p className="text-xl font-bold text-zinc-900 dark:text-zinc-50 mt-1">{formatCurrency(stats.pfContributions)}</p>
+          <p className="text-xl font-bold text-zinc-900 dark:text-zinc-50 mt-1">
+            {loading ? '...' : formatCurrency(stats.pfContributions)}
+          </p>
         </div>
         <div className="bg-white dark:bg-zinc-900 rounded-xl border border-zinc-200/80 dark:border-zinc-800 p-5">
           <p className="text-xs font-medium text-zinc-500 uppercase">ESI Statutory Deposit</p>
-          <p className="text-xl font-bold text-zinc-900 dark:text-zinc-50 mt-1">{formatCurrency(stats.esiContributions)}</p>
+          <p className="text-xl font-bold text-zinc-900 dark:text-zinc-50 mt-1">
+            {loading ? '...' : formatCurrency(stats.esiContributions)}
+          </p>
         </div>
       </div>
 
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-        {/* Quick Action Shortcuts using Pure Lucide Icons */}
+        {/* Quick Action Shortcuts */}
         <Card className="rounded-xl">
           <CardContent className="p-6 space-y-4">
             <h3 className="text-sm font-bold text-zinc-900 dark:text-zinc-50 uppercase tracking-wider">
@@ -258,10 +375,15 @@ export default function AccountsManagerOverviewPage() {
             </h3>
             <div className="text-center py-6 bg-zinc-50 dark:bg-zinc-950 rounded-xl border border-zinc-200/80 dark:border-zinc-800">
               <Calendar className="h-8 w-8 text-[#94cb3d] mx-auto mb-2" />
-              <p className="text-4xl font-extrabold text-[#94cb3d]">31st</p>
-              <p className="text-sm font-bold text-zinc-900 dark:text-zinc-50 mt-2">August 2026</p>
+              <p className="text-4xl font-extrabold text-[#94cb3d]">
+                {nextDisbursalDay}
+                {ordinalSuffix}
+              </p>
+              <p className="text-sm font-bold text-zinc-900 dark:text-zinc-50 mt-2">
+                {nextDisbursalMonthYear}
+              </p>
               <span className="inline-block mt-2 px-3 py-1 bg-emerald-100 dark:bg-emerald-950/50 text-emerald-700 dark:text-emerald-300 text-[11px] font-bold rounded-full">
-                Scheduled Automatic Transfer
+                End of Month Payroll Cycle
               </span>
             </div>
           </CardContent>
@@ -273,36 +395,27 @@ export default function AccountsManagerOverviewPage() {
             <h3 className="text-sm font-bold text-zinc-900 dark:text-zinc-50 uppercase tracking-wider">
               Recent Finance Activity
             </h3>
-            <div className="space-y-4 text-xs font-medium">
-              <div className="flex items-start gap-3">
-                <CheckCircle2 className="h-4 w-4 text-emerald-500 shrink-0 mt-0.5" />
-                <div>
-                  <p className="text-zinc-900 dark:text-zinc-50 font-bold">Monthly Payroll calculated</p>
-                  <p className="text-[11px] text-zinc-500">Synced with attendance database</p>
-                </div>
+            {loading ? (
+              <p className="text-xs text-zinc-500">Loading activity...</p>
+            ) : recentActivities.length === 0 ? (
+              <p className="text-xs text-zinc-500 py-6 text-center">No recent finance activity found.</p>
+            ) : (
+              <div className="space-y-4 text-xs font-medium">
+                {recentActivities.map((item) => (
+                  <div key={item.id} className="flex items-start gap-3">
+                    {item.type === 'reimbursement' ? (
+                      <Clock className="h-4 w-4 text-amber-500 shrink-0 mt-0.5" />
+                    ) : (
+                      <CheckCircle2 className="h-4 w-4 text-emerald-500 shrink-0 mt-0.5" />
+                    )}
+                    <div>
+                      <p className="text-zinc-900 dark:text-zinc-50 font-bold">{item.title}</p>
+                      <p className="text-[11px] text-zinc-500">{item.subtitle}</p>
+                    </div>
+                  </div>
+                ))}
               </div>
-              <div className="flex items-start gap-3">
-                <FileText className="h-4 w-4 text-blue-500 shrink-0 mt-0.5" />
-                <div>
-                  <p className="text-zinc-900 dark:text-zinc-50 font-bold">138 Payslips Generated</p>
-                  <p className="text-[11px] text-zinc-500">Available in employee portals</p>
-                </div>
-              </div>
-              <div className="flex items-start gap-3">
-                <Clock className="h-4 w-4 text-amber-500 shrink-0 mt-0.5" />
-                <div>
-                  <p className="text-zinc-900 dark:text-zinc-50 font-bold">8 Reimbursement Claims Pending</p>
-                  <p className="text-[11px] text-zinc-500">Submitted by HR Lead & Managers</p>
-                </div>
-              </div>
-              <div className="flex items-start gap-3">
-                <ShieldCheck className="h-4 w-4 text-purple-500 shrink-0 mt-0.5" />
-                <div>
-                  <p className="text-zinc-900 dark:text-zinc-50 font-bold">PF & ESI Statutory Return</p>
-                  <p className="text-[11px] text-zinc-500">Compliant with Indian Tax Code</p>
-                </div>
-              </div>
-            </div>
+            )}
           </CardContent>
         </Card>
       </div>

@@ -13,6 +13,9 @@ interface PerformanceFiltersProps {
   onBranchChange: (value: string) => void;
   selectedRole: string;
   onRoleChange: (value: string) => void;
+  employees?: Array<{ id: string; name: string }>;
+  departments?: string[];
+  branches?: string[];
 }
 
 export default function PerformanceFilters({
@@ -26,10 +29,12 @@ export default function PerformanceFilters({
   onBranchChange,
   selectedRole,
   onRoleChange,
+  employees = [],
+  departments = [],
+  branches = [],
 }: PerformanceFiltersProps) {
   return (
     <div className="flex flex-wrap gap-4">
-      {/* Date Range Filter */}
       <div className="flex-1 min-w-[200px]">
         <label className="block text-sm font-medium text-zinc-700 dark:text-zinc-300 mb-2">
           <div className="flex items-center gap-2">
@@ -50,7 +55,6 @@ export default function PerformanceFilters({
         </select>
       </div>
 
-      {/* Employee Filter */}
       <div className="flex-1 min-w-[200px]">
         <label className="block text-sm font-medium text-zinc-700 dark:text-zinc-300 mb-2">
           <div className="flex items-center gap-2">
@@ -64,16 +68,14 @@ export default function PerformanceFilters({
           className="w-full px-3 py-2 border border-zinc-300 dark:border-zinc-700 rounded-lg bg-white dark:bg-zinc-800 text-zinc-900 dark:text-zinc-100 focus:ring-2 focus:ring-[#94cb3d] focus:border-transparent"
         >
           <option value="">All Employees</option>
-          <option value="1">John Doe</option>
-          <option value="2">Jane Smith</option>
-          <option value="3">Mike Johnson</option>
-          <option value="4">Sarah Williams</option>
-          <option value="5">Rahul Sharma</option>
-          <option value="6">Amit Kumar</option>
+          {employees.map((emp) => (
+            <option key={emp.id} value={emp.name}>
+              {emp.name}
+            </option>
+          ))}
         </select>
       </div>
 
-      {/* Department Filter */}
       <div className="flex-1 min-w-[200px]">
         <label className="block text-sm font-medium text-zinc-700 dark:text-zinc-300 mb-2">
           <div className="flex items-center gap-2">
@@ -87,16 +89,14 @@ export default function PerformanceFilters({
           className="w-full px-3 py-2 border border-zinc-300 dark:border-zinc-700 rounded-lg bg-white dark:bg-zinc-800 text-zinc-900 dark:text-zinc-100 focus:ring-2 focus:ring-[#94cb3d] focus:border-transparent"
         >
           <option value="">All Departments</option>
-          <option value="sales">Sales</option>
-          <option value="marketing">Marketing</option>
-          <option value="hr">HR</option>
-          <option value="support">Support</option>
-          <option value="accounts">Accounts</option>
-          <option value="operations">Operations</option>
+          {departments.map((dept) => (
+            <option key={dept} value={dept}>
+              {dept}
+            </option>
+          ))}
         </select>
       </div>
 
-      {/* Branch/Location Filter */}
       <div className="flex-1 min-w-[200px]">
         <label className="block text-sm font-medium text-zinc-700 dark:text-zinc-300 mb-2">
           <div className="flex items-center gap-2">
@@ -110,15 +110,14 @@ export default function PerformanceFilters({
           className="w-full px-3 py-2 border border-zinc-300 dark:border-zinc-700 rounded-lg bg-white dark:bg-zinc-800 text-zinc-900 dark:text-zinc-100 focus:ring-2 focus:ring-[#94cb3d] focus:border-transparent"
         >
           <option value="">All Branches</option>
-          <option value="headquarters">Headquarters</option>
-          <option value="north">North Branch</option>
-          <option value="south">South Branch</option>
-          <option value="east">East Branch</option>
-          <option value="west">West Branch</option>
+          {branches.map((branch) => (
+            <option key={branch} value={branch}>
+              {branch}
+            </option>
+          ))}
         </select>
       </div>
 
-      {/* Role Filter */}
       <div className="flex-1 min-w-[200px]">
         <label className="block text-sm font-medium text-zinc-700 dark:text-zinc-300 mb-2">
           <div className="flex items-center gap-2">

@@ -2,7 +2,24 @@
 
 import { Users, DollarSign, Clock, CheckCircle } from 'lucide-react';
 
-export default function PayrollSummaryCards() {
+interface PayrollSummaryCardsProps {
+  totalEmployees?: number;
+  totalPayroll?: number;
+  pendingCount?: number;
+  processedCount?: number;
+}
+
+const formatAmount = (amount: number) => {
+  if (amount >= 100000) return `₹${(amount / 100000).toFixed(1)}L`;
+  return `₹${amount.toLocaleString('en-IN')}`;
+};
+
+export default function PayrollSummaryCards({
+  totalEmployees = 0,
+  totalPayroll = 0,
+  pendingCount = 0,
+  processedCount = 0,
+}: PayrollSummaryCardsProps) {
   return (
     <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
       {/* Total Employees */}
@@ -10,7 +27,7 @@ export default function PayrollSummaryCards() {
         <div className="flex items-center justify-between">
           <div>
             <p className="text-blue-100 text-sm font-medium">Total Employees</p>
-            <p className="text-3xl font-bold mt-2">180</p>
+            <p className="text-3xl font-bold mt-2">{totalEmployees}</p>
           </div>
           <div className="bg-white/20 p-3 rounded-lg">
             <Users className="h-6 w-6" />
@@ -23,7 +40,7 @@ export default function PayrollSummaryCards() {
         <div className="flex items-center justify-between">
           <div>
             <p className="text-green-100 text-sm font-medium">Total Payroll</p>
-            <p className="text-3xl font-bold mt-2">₹45.2L</p>
+            <p className="text-3xl font-bold mt-2">{formatAmount(totalPayroll)}</p>
           </div>
           <div className="bg-white/20 p-3 rounded-lg">
             <DollarSign className="h-6 w-6" />
@@ -36,7 +53,7 @@ export default function PayrollSummaryCards() {
         <div className="flex items-center justify-between">
           <div>
             <p className="text-amber-100 text-sm font-medium">Pending</p>
-            <p className="text-3xl font-bold mt-2">15</p>
+            <p className="text-3xl font-bold mt-2">{pendingCount}</p>
           </div>
           <div className="bg-white/20 p-3 rounded-lg">
             <Clock className="h-6 w-6" />
@@ -49,7 +66,7 @@ export default function PayrollSummaryCards() {
         <div className="flex items-center justify-between">
           <div>
             <p className="text-purple-100 text-sm font-medium">Processed</p>
-            <p className="text-3xl font-bold mt-2">165</p>
+            <p className="text-3xl font-bold mt-2">{processedCount}</p>
           </div>
           <div className="bg-white/20 p-3 rounded-lg">
             <CheckCircle className="h-6 w-6" />

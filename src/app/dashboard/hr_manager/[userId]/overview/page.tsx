@@ -25,23 +25,25 @@ import PayrollSummary from '../components/PayrollSummary';
 import AlertsTable from '../components/AlertsTable';
 import DepartmentInsights from '../components/DepartmentInsights';
 import RecentCheckinsTable from '../components/RecentCheckinsTable';
-import { api } from '@/services/api';
+import { axiosInstance } from '@/lib/axiosInstance';
 import { Badge } from '@/components/ui/badge';
+
+const EMPTY_METRICS = {
+  totalEmployees: 0,
+  presentToday: 0,
+  absentToday: 0,
+  lateArrivals: 0,
+  outdoorDuty: 0,
+  onLeave: 0,
+  newJoinees: 0,
+  exitsCount: 0,
+};
 
 export default function AdminDashboard() {
   const [selectedPeriod, setSelectedPeriod] = useState<string>('Today');
   const [selectedVertical, setSelectedVertical] = useState<string>('all');
 
-  const [metrics, setMetrics] = useState({
-    totalEmployees: 18,
-    presentToday: 14,
-    absentToday: 1,
-    lateArrivals: 3,
-    outdoorDuty: 3,
-    onLeave: 1,
-    newJoinees: 4,
-    exitsCount: 0,
-  });
+  const [metrics, setMetrics] = useState(EMPTY_METRICS);
   const [departmentInsights, setDepartmentInsights] = useState<any[]>([]);
   const [recentCheckins, setRecentCheckins] = useState<any[]>([]);
   const [attendanceDistribution, setAttendanceDistribution] = useState<any[]>([]);
@@ -50,45 +52,37 @@ export default function AdminDashboard() {
   const fetchDashboardOverview = async (period: string, vertical: string) => {
     setLoading(true);
     try {
-      const response: any = await api.get(
-        `/users/hr-dashboard-overview?period=${encodeURIComponent(period)}&vertical=${encodeURIComponent(vertical)}`
-      );
-      if (response?.data) {
-        const d = response.data;
+      const response = await axiosInstance.get('/users/hr-dashboard-overview', {
+        params: { period, vertical },
+      });
+      const d = response.data?.data;
+      if (d) {
         setMetrics({
-          totalEmployees: d.totalEmployees ?? 18,
-          presentToday: d.presentToday ?? 14,
-          absentToday: d.absentToday ?? 1,
-          lateArrivals: d.lateArrivals ?? 3,
-          outdoorDuty: d.outdoorDuty ?? 3,
-          onLeave: d.onLeave ?? 1,
-          newJoinees: d.newJoinees ?? 4,
+          totalEmployees: d.totalEmployees ?? 0,
+          presentToday: d.presentToday ?? 0,
+          absentToday: d.absentToday ?? 0,
+          lateArrivals: d.lateArrivals ?? 0,
+          outdoorDuty: d.outdoorDuty ?? 0,
+          onLeave: d.onLeave ?? 0,
+          newJoinees: d.newJoinees ?? 0,
           exitsCount: d.exitsCount ?? 0,
         });
 
-        if (d.departmentInsights) {
-          setDepartmentInsights(d.departmentInsights);
-        }
-        if (d.recentCheckins) {
-          setRecentCheckins(d.recentCheckins);
-        }
-        if (d.attendanceDistribution) {
-          setAttendanceDistribution(d.attendanceDistribution);
-        }
+        setDepartmentInsights(Array.isArray(d.departmentInsights) ? d.departmentInsights : []);
+        setRecentCheckins(Array.isArray(d.recentCheckins) ? d.recentCheckins : []);
+        setAttendanceDistribution(Array.isArray(d.attendanceDistribution) ? d.attendanceDistribution : []);
+      } else {
+        setMetrics(EMPTY_METRICS);
+        setDepartmentInsights([]);
+        setRecentCheckins([]);
+        setAttendanceDistribution([]);
       }
     } catch (err) {
       console.warn('Error loading live dashboard overview:', err);
-      // Local period calculation fallback
-      const pStr = period.toLowerCase();
-      if (pStr.includes('week')) {
-        setMetrics((prev) => ({ ...prev, presentToday: 16, absentToday: 1, lateArrivals: 2, outdoorDuty: 4, onLeave: 2 }));
-      } else if (pStr.includes('month')) {
-        setMetrics((prev) => ({ ...prev, presentToday: 17, absentToday: 0, lateArrivals: 1, outdoorDuty: 5, onLeave: 3 }));
-      } else if (pStr.includes('year') || pStr.includes('ytd')) {
-        setMetrics((prev) => ({ ...prev, presentToday: 18, absentToday: 0, lateArrivals: 4, outdoorDuty: 8, onLeave: 4, exitsCount: 1 }));
-      } else {
-        setMetrics((prev) => ({ ...prev, presentToday: 14, absentToday: 1, lateArrivals: 3, outdoorDuty: 3, onLeave: 1 }));
-      }
+      setMetrics(EMPTY_METRICS);
+      setDepartmentInsights([]);
+      setRecentCheckins([]);
+      setAttendanceDistribution([]);
     } finally {
       setLoading(false);
     }
@@ -103,9 +97,10 @@ export default function AdminDashboard() {
     setSelectedVertical(newVertical);
   };
 
-  const attendancePercentage = Math.round(
-    (metrics.presentToday / (metrics.totalEmployees || 1)) * 100
-  );
+  const attendancePercentage =
+    metrics.totalEmployees > 0
+      ? Math.round((metrics.presentToday / metrics.totalEmployees) * 100)
+      : 0;
 
   return (
     <div className="space-y-8 font-sans text-zinc-900 dark:text-zinc-100 pb-12">

@@ -7,9 +7,21 @@ interface RunPayrollModalProps {
   isOpen: boolean;
   onClose: () => void;
   onSubmit: (data: any) => void;
+  totalEmployees?: number;
+  totalGross?: number;
+  totalDeductions?: number;
+  totalNet?: number;
 }
 
-export default function RunPayrollModal({ isOpen, onClose, onSubmit }: RunPayrollModalProps) {
+export default function RunPayrollModal({
+  isOpen,
+  onClose,
+  onSubmit,
+  totalEmployees = 0,
+  totalGross = 0,
+  totalDeductions = 0,
+  totalNet = 0,
+}: RunPayrollModalProps) {
   const [currentStep, setCurrentStep] = useState(1);
   const [selectedMonth, setSelectedMonth] = useState('');
   const [isProcessing, setIsProcessing] = useState(false);
@@ -120,7 +132,7 @@ export default function RunPayrollModal({ isOpen, onClose, onSubmit }: RunPayrol
               <div className="flex items-center gap-2 mb-4">
                 <CheckCircle className="h-5 w-5 text-green-600" />
                 <span className="text-sm font-medium text-zinc-900 dark:text-zinc-100">
-                  Fetched data for 250 employees
+                  Fetched data for {totalEmployees} employees
                 </span>
               </div>
               <div className="bg-zinc-50 dark:bg-zinc-800 rounded-lg p-4">
@@ -128,19 +140,19 @@ export default function RunPayrollModal({ isOpen, onClose, onSubmit }: RunPayrol
                 <div className="grid grid-cols-2 gap-4 text-sm">
                   <div>
                     <p className="text-zinc-500">Total Employees</p>
-                    <p className="font-semibold text-zinc-900 dark:text-zinc-100">250</p>
+                    <p className="font-semibold text-zinc-900 dark:text-zinc-100">{totalEmployees}</p>
                   </div>
                   <div>
                     <p className="text-zinc-500">Total Gross Salary</p>
-                    <p className="font-semibold text-zinc-900 dark:text-zinc-100">₹2,500,000</p>
+                    <p className="font-semibold text-zinc-900 dark:text-zinc-100">₹{totalGross.toLocaleString('en-IN')}</p>
                   </div>
                   <div>
                     <p className="text-zinc-500">Total Deductions</p>
-                    <p className="font-semibold text-zinc-900 dark:text-zinc-100">₹400,000</p>
+                    <p className="font-semibold text-zinc-900 dark:text-zinc-100">₹{totalDeductions.toLocaleString('en-IN')}</p>
                   </div>
                   <div>
                     <p className="text-zinc-500">Total Net Salary</p>
-                    <p className="font-semibold text-green-600">₹2,100,000</p>
+                    <p className="font-semibold text-green-600">₹{totalNet.toLocaleString('en-IN')}</p>
                   </div>
                 </div>
               </div>

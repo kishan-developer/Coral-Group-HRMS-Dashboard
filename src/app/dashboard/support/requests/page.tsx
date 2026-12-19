@@ -1,23 +1,25 @@
 'use client';
 
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useCallback } from 'react';
+import { useParams } from 'next/navigation';
 import {
   Plus,
   Search,
   CheckCircle2,
+  AlertCircle,
   FileText,
   X,
-  PlusCircle,
 } from 'lucide-react';
 import { Card, CardContent } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import { getToken } from '@/lib/auth';
+import axiosInstance from '@/lib/axiosInstance';
+import { useAppSelector } from '@/store/hooks';
 
 interface SupportRequestItem {
-  _id?: string;
-  id?: string;
+  _id: string;
+  id: string;
   requestId?: string;
   subject: string;
   description?: string;
@@ -29,125 +31,139 @@ interface SupportRequestItem {
 }
 
 export default function SupportRequestsPage() {
-  const BACKEND_URL = (process.env.NEXT_PUBLIC_API_URL || '').replace(/\/api\/v1\/?$/, '');
+  const params = useParams();
+  const { user } = useAppSelector((state) => state.auth);
+
   const [requests, setRequests] = useState<SupportRequestItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [searchQuery, setSearchQuery] = useState('');
   const [statusFilter, setStatusFilter] = useState<string>('All');
   const [showCreateModal, setShowCreateModal] = useState(false);
+  const [submitting, setSubmitting] = useState(false);
   const [toast, setToast] = useState<{ message: string; type: 'success' | 'error' } | null>(null);
 
   const [modalData, setModalData] = useState({
     subject: '',
     description: '',
-    type: 'Service',
-    priority: 'Medium',
-    createdBy: 'bhardwajk852@gmail.com',
+    type: 'Service' as SupportRequestItem['type'],
+    priority: 'Medium' as SupportRequestItem['priority'],
   });
 
-  useEffect(() => {
-    fetchRequests();
-  }, []);
-
-  const fetchRequests = async () => {
-    try {
-      const token = getToken();
-      const response = await fetch(`${BACKEND_URL}/api/v1/support/requests`, {
-        headers: { Authorization: `Bearer ${token}` },
-      });
-      const data = await response.json();
-      if (data.success && Array.isArray(data.data) && data.data.length > 0) {
-        setRequests(
-          data.data.map((item: any) => ({
-            _id: item._id,
-            id: item._id || item.requestId,
-            requestId: item.requestId,
-            subject: item.subject,
-            description: item.description,
-            type: item.type || 'Service',
-            status: item.status || 'Pending',
-            priority: item.priority || 'Medium',
-            createdBy: item.createdBy?.firstName ? `${item.createdBy.firstName} ${item.createdBy.lastName}` : (item.createdBy || 'Employee'),
-            createdAt: item.createdAt ? new Date(item.createdAt).toLocaleDateString() : 'Today',
-          }))
-        );
-      } else {
-        const mock: SupportRequestItem[] = [
-          { id: 'REQ-001', subject: 'Profile detail update request', type: 'Service', status: 'Pending', priority: 'Medium', createdBy: 'Alice Smith', createdAt: '2026-08-23' },
-          { id: 'REQ-002', subject: 'Attendance regularization query', type: 'Service', status: 'In Review', priority: 'High', createdBy: 'Bob Johnson', createdAt: '2026-08-23' },
-          { id: 'REQ-003', subject: 'Leave balance breakdown inquiry', type: 'Information', status: 'Completed', priority: 'Low', createdBy: 'Charlie Brown', createdAt: '2026-08-22' },
-          { id: 'REQ-004', subject: 'Slow mobile app response complaint', type: 'Complaint', status: 'In Review', priority: 'High', createdBy: 'Grace Hopper', createdAt: '2026-08-21' },
-        ];
-        setRequests(mock);
+  const getCurrentUserId = useCallback((): string => {
+    const paramId = typeof params?.userId === 'string' ? params.userId : '';
+    if (paramId) return paramId;
+    if (user?.id) return user.id;
+    if (typeof window !== 'undefined') {
+      try {
+        const stored = localStorage.getItem('user');
+        if (stored) {
+          const parsed = JSON.parse(stored);
+          return parsed.id || parsed._id || parsed.email || '';
+        }
+      } catch {
+        return '';
       }
-    } catch (error) {
-      console.error('Failed to fetch support requests:', error);
-    } finally {
-      setLoading(false);
     }
-  };
+    return '';
+  }, [params?.userId, user?.id]);
 
   const showToast = (message: string, type: 'success' | 'error') => {
     setToast({ message, type });
     setTimeout(() => setToast(null), 3000);
   };
 
-  const handleStatusChange = async (reqItem: SupportRequestItem, newStatus: SupportRequestItem['status']) => {
+  const fetchRequests = useCallback(async () => {
+    setLoading(true);
     try {
-      const token = getToken();
-      if (reqItem._id) {
-        await fetch(`${BACKEND_URL}/api/v1/support/requests/${reqItem._id}/status`, {
-          method: 'PUT',
-          headers: {
-            'Content-Type': 'application/json',
-            Authorization: `Bearer ${token}`,
-          },
-          body: JSON.stringify({ status: newStatus }),
-        });
+      const response = await axiosInstance.get('/support/requests');
+      const data = response.data;
+      if (data?.success && Array.isArray(data.data)) {
+        setRequests(
+          data.data.map((item: any) => ({
+            _id: item._id,
+            id: item._id || item.requestId,
+            requestId: item.requestId,
+            subject: item.subject || '',
+            description: item.description,
+            type: item.type || 'Service',
+            status: item.status || 'Pending',
+            priority: item.priority || 'Medium',
+            createdBy: item.createdBy?.firstName
+              ? `${item.createdBy.firstName} ${item.createdBy.lastName || ''}`.trim()
+              : typeof item.createdBy === 'string' && item.createdBy
+              ? item.createdBy
+              : '—',
+            createdAt: item.createdAt ? new Date(item.createdAt).toLocaleDateString() : '—',
+          }))
+        );
+      } else {
+        setRequests([]);
       }
-    } catch (e) {
-      console.error('Status update failed:', e);
+    } catch (error) {
+      console.error('Failed to fetch support requests:', error);
+      setRequests([]);
+    } finally {
+      setLoading(false);
     }
+  }, []);
 
-    setRequests((prev) =>
-      prev.map((r) => (r.id === reqItem.id || r._id === reqItem._id ? { ...r, status: newStatus } : r))
-    );
-    showToast(`Request status updated to "${newStatus}"`, 'success');
+  useEffect(() => {
+    fetchRequests();
+  }, [fetchRequests]);
+
+  const handleStatusChange = async (
+    reqItem: SupportRequestItem,
+    newStatus: SupportRequestItem['status']
+  ) => {
+    try {
+      const response = await axiosInstance.put(`/support/requests/${reqItem._id}/status`, {
+        status: newStatus,
+      });
+      if (response.data?.success) {
+        setRequests((prev) =>
+          prev.map((r) => (r._id === reqItem._id ? { ...r, status: newStatus } : r))
+        );
+        showToast(`Request status updated to "${newStatus}"`, 'success');
+      } else {
+        showToast(response.data?.message || 'Failed to update request status', 'error');
+      }
+    } catch (error: any) {
+      console.error('Status update failed:', error);
+      showToast(
+        error?.response?.data?.error?.message ||
+          error?.response?.data?.message ||
+          'Failed to update request status',
+        'error'
+      );
+    }
   };
 
   const handleCreateRequest = async (e: React.FormEvent) => {
     e.preventDefault();
+    setSubmitting(true);
     try {
-      const token = getToken();
-      const response = await fetch(`${BACKEND_URL}/api/v1/support/requests`, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${token}`,
-        },
-        body: JSON.stringify(modalData),
+      const response = await axiosInstance.post('/support/requests', {
+        ...modalData,
+        createdBy: getCurrentUserId(),
       });
-      const data = await response.json();
-      if (response.ok && data.success) {
+      if (response.data?.success) {
         showToast('Request logged successfully!', 'success');
-        fetchRequests();
         setShowCreateModal(false);
+        setModalData({ subject: '', description: '', type: 'Service', priority: 'Medium' });
+        await fetchRequests();
       } else {
-        const newR: SupportRequestItem = {
-          id: `REQ-${Math.floor(100 + Math.random() * 900)}`,
-          subject: modalData.subject,
-          type: modalData.type as any,
-          priority: modalData.priority as any,
-          status: 'Pending',
-          createdBy: modalData.createdBy,
-          createdAt: new Date().toISOString().split('T')[0],
-        };
-        setRequests([newR, ...requests]);
-        setShowCreateModal(false);
-        showToast('Request created successfully!', 'success');
+        showToast(response.data?.message || 'Failed to create request', 'error');
       }
-    } catch (error) {
+    } catch (error: any) {
       console.error('Failed to log request:', error);
+      showToast(
+        error?.response?.data?.error?.message ||
+          error?.response?.data?.message ||
+          'Failed to log request',
+        'error'
+      );
+    } finally {
+      setSubmitting(false);
     }
   };
 
@@ -168,7 +184,11 @@ export default function SupportRequestsPage() {
             toast.type === 'success' ? 'bg-[#94cb3d]' : 'bg-red-600'
           }`}
         >
-          <CheckCircle2 className="h-4 w-4" />
+          {toast.type === 'success' ? (
+            <CheckCircle2 className="h-4 w-4" />
+          ) : (
+            <AlertCircle className="h-4 w-4" />
+          )}
           <span>{toast.message}</span>
         </div>
       )}
@@ -267,9 +287,9 @@ export default function SupportRequestsPage() {
                 </thead>
                 <tbody className="divide-y divide-zinc-200 dark:divide-zinc-800">
                   {filteredRequests.map((r) => (
-                    <tr key={r.id || r._id} className="hover:bg-zinc-50/60 dark:hover:bg-zinc-950/40 transition-colors">
+                    <tr key={r._id} className="hover:bg-zinc-50/60 dark:hover:bg-zinc-950/40 transition-colors">
                       <td className="px-4 py-3.5 text-xs font-mono font-bold text-[#94cb3d]">
-                        {r.id || r.requestId || r._id?.substring(0, 8)}
+                        {r.requestId || r._id?.substring(0, 8)}
                       </td>
                       <td className="px-4 py-3.5 text-xs font-semibold text-zinc-900 dark:text-zinc-50">
                         {r.subject}
@@ -385,7 +405,7 @@ export default function SupportRequestsPage() {
                 </label>
                 <select
                   value={modalData.type}
-                  onChange={(e) => setModalData({ ...modalData, type: e.target.value as any })}
+                  onChange={(e) => setModalData({ ...modalData, type: e.target.value as SupportRequestItem['type'] })}
                   className="w-full px-3 py-2 rounded-lg border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-800 text-xs font-medium text-zinc-900 dark:text-zinc-50"
                 >
                   <option value="Information">Information Inquiry</option>
@@ -401,7 +421,7 @@ export default function SupportRequestsPage() {
                 </label>
                 <select
                   value={modalData.priority}
-                  onChange={(e) => setModalData({ ...modalData, priority: e.target.value as any })}
+                  onChange={(e) => setModalData({ ...modalData, priority: e.target.value as SupportRequestItem['priority'] })}
                   className="w-full px-3 py-2 rounded-lg border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-800 text-xs font-medium text-zinc-900 dark:text-zinc-50"
                 >
                   <option value="Low">Low</option>
@@ -414,8 +434,8 @@ export default function SupportRequestsPage() {
                 <Button type="button" variant="outline" size="sm" onClick={() => setShowCreateModal(false)}>
                   Cancel
                 </Button>
-                <Button type="submit" size="sm" className="bg-[#94cb3d] text-white">
-                  Submit Request
+                <Button type="submit" size="sm" disabled={submitting} className="bg-[#94cb3d] text-white">
+                  {submitting ? 'Submitting...' : 'Submit Request'}
                 </Button>
               </div>
             </form>

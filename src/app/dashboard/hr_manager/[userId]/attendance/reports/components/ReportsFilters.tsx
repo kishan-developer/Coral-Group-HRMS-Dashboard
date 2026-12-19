@@ -38,9 +38,26 @@ interface Props {
   onExportCSV: () => void;
   onExportXLS: () => void;
   onExportPDF: () => void;
+  departments?: string[];
+  employees?: string[];
+  shifts?: string[];
 }
 
-export default function ReportsFilters({ draft, onDraftChange, onApply, onReset, onExportCSV, onExportXLS, onExportPDF }: Props) {
+export default function ReportsFilters({
+  draft,
+  onDraftChange,
+  onApply,
+  onReset,
+  onExportCSV,
+  onExportXLS,
+  onExportPDF,
+  departments = [],
+  employees = [],
+  shifts = [],
+}: Props) {
+  const departmentOptions = ['All Departments', ...departments.filter((d) => d && d !== 'All Departments')];
+  const employeeOptions = ['All Employees', ...employees.filter((e) => e && e !== 'All Employees')];
+  const shiftOptions = shifts.length > 0 ? ['All Shifts', ...shifts.filter((s) => s && s !== 'All Shifts')] : SHIFTS;
   const set = <K extends keyof ReportsFilterState>(k: K, v: ReportsFilterState[K]) =>
     onDraftChange({ ...draft, [k]: v });
   const base = 'w-full rounded-lg border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-900 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-[#94cb3d]/50';
@@ -71,19 +88,19 @@ export default function ReportsFilters({ draft, onDraftChange, onApply, onReset,
         <div>
           <label className={labelCls}>Department</label>
           <select value={draft.department} onChange={(e) => set('department', e.target.value)} className={base}>
-            {DEPARTMENTS.map((d) => <option key={d}>{d}</option>)}
+            {departmentOptions.map((d) => <option key={d}>{d}</option>)}
           </select>
         </div>
         <div>
           <label className={labelCls}>Employee</label>
           <select value={draft.employee} onChange={(e) => set('employee', e.target.value)} className={base}>
-            {EMPLOYEE_NAMES.map((e) => <option key={e}>{e}</option>)}
+            {employeeOptions.map((e) => <option key={e}>{e}</option>)}
           </select>
         </div>
         <div>
           <label className={labelCls}>Shift</label>
           <select value={draft.shift} onChange={(e) => set('shift', e.target.value)} className={base}>
-            {SHIFTS.map((s) => <option key={s}>{s}</option>)}
+            {shiftOptions.map((s) => <option key={s}>{s}</option>)}
           </select>
         </div>
         <div>

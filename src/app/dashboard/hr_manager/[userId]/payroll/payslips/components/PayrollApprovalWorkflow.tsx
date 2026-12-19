@@ -2,14 +2,19 @@
 
 import { ShieldCheck, CheckCircle, Lock, Users } from 'lucide-react';
 
-export default function PayrollApprovalWorkflow() {
-  const workflowSteps = [
-    { id: 1, title: 'Payroll Prepared', role: 'Payroll Executive', status: 'completed', date: '25 May 2026' },
-    { id: 2, title: 'Verified', role: 'HR Manager', status: 'completed', date: '26 May 2026' },
-    { id: 3, title: 'Approved', role: 'Admin / Finance Head', status: 'completed', date: '27 May 2026' },
-    { id: 4, title: 'Payslip Released', role: 'Employee Access Enabled', status: 'completed', date: '28 May 2026' },
-  ];
+interface WorkflowStep {
+  id: number;
+  title: string;
+  role: string;
+  status: 'completed' | 'pending' | 'locked';
+  date?: string;
+}
 
+interface PayrollApprovalWorkflowProps {
+  workflowSteps?: WorkflowStep[];
+}
+
+export default function PayrollApprovalWorkflow({ workflowSteps = [] }: PayrollApprovalWorkflowProps) {
   const getStatusIcon = (status: string) => {
     switch (status) {
       case 'completed':
@@ -38,23 +43,27 @@ export default function PayrollApprovalWorkflow() {
         <ShieldCheck className="h-5 w-5 text-purple-500" />
         Payroll Approval Workflow
       </h2>
-      <div className="relative">
-        <div className="absolute left-4 top-0 bottom-0 w-0.5 bg-zinc-300 dark:bg-zinc-700" />
-        <div className="space-y-6">
-          {workflowSteps.map((step, index) => (
-            <div key={step.id} className="relative flex items-start gap-4">
-              <div className={`relative z-10 w-8 h-8 rounded-full bg-white dark:bg-zinc-900 border-2 ${getStatusColor(step.status)} flex items-center justify-center`}>
-                {getStatusIcon(step.status)}
+      {workflowSteps.length === 0 ? (
+        <p className="text-sm text-zinc-500 dark:text-zinc-400 py-4">No active approval workflow steps for the selected period.</p>
+      ) : (
+        <div className="relative">
+          <div className="absolute left-4 top-0 bottom-0 w-0.5 bg-zinc-300 dark:bg-zinc-700" />
+          <div className="space-y-6">
+            {workflowSteps.map((step) => (
+              <div key={step.id} className="relative flex items-start gap-4">
+                <div className={`relative z-10 w-8 h-8 rounded-full bg-white dark:bg-zinc-900 border-2 ${getStatusColor(step.status)} flex items-center justify-center`}>
+                  {getStatusIcon(step.status)}
+                </div>
+                <div className="flex-1 pt-1">
+                  <p className="text-sm font-medium text-zinc-900 dark:text-zinc-100">{step.title}</p>
+                  <p className="text-xs text-zinc-500 dark:text-zinc-400">{step.role}</p>
+                  {step.date && <p className="text-xs text-zinc-600 dark:text-zinc-400 mt-1">{step.date}</p>}
+                </div>
               </div>
-              <div className="flex-1 pt-1">
-                <p className="text-sm font-medium text-zinc-900 dark:text-zinc-100">{step.title}</p>
-                <p className="text-xs text-zinc-500 dark:text-zinc-400">{step.role}</p>
-                <p className="text-xs text-zinc-600 dark:text-zinc-400 mt-1">{step.date}</p>
-              </div>
-            </div>
-          ))}
+            ))}
+          </div>
         </div>
-      </div>
+      )}
 
       {/* Employee Self-Service Features */}
       <div className="mt-6 pt-6 border-t border-zinc-200 dark:border-zinc-700">

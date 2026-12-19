@@ -154,7 +154,13 @@ export default function PayrollTable({
             </tr>
           </thead>
           <tbody className="divide-y divide-zinc-200 dark:divide-zinc-800">
-            {paginatedRecords.map((record) => (
+            {paginatedRecords.length === 0 ? (
+              <tr>
+                <td colSpan={10} className="px-4 py-10 text-center text-sm text-zinc-500 dark:text-zinc-400">
+                  No payroll records found.
+                </td>
+              </tr>
+            ) : paginatedRecords.map((record) => (
               <tr key={record.id} className="hover:bg-zinc-50 dark:hover:bg-zinc-800/50 transition-colors">
                 <td className="px-4 py-3">
                   <div className="flex items-center gap-3">
@@ -256,7 +262,7 @@ export default function PayrollTable({
             <option value={100}>100</option>
           </select>
           <span className="ml-2">
-            {startIndex + 1}-{Math.min(endIndex, sortedRecords.length)} of {sortedRecords.length}
+            {sortedRecords.length === 0 ? 0 : startIndex + 1}-{Math.min(endIndex, sortedRecords.length)} of {sortedRecords.length}
           </span>
         </div>
 

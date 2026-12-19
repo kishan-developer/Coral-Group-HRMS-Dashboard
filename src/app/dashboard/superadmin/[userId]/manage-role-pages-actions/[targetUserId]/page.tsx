@@ -2,9 +2,15 @@
 
 import { useState, useEffect } from 'react';
 import { useParams, useRouter } from 'next/navigation';
-import { getToken } from '@/lib/auth';
-import { API_BASE_URL } from '@/lib/constants';
-import { superadminNavigation, hrManagerNavigation, accountsNavigation, supportNavigation, employeeNavigation, type NavItem } from '@/components/layout/Sidebar/sidebar.config';
+import axiosInstance from '@/lib/axiosInstance';
+import {
+  superadminNavigation,
+  hrManagerNavigation,
+  accountsNavigation,
+  supportNavigation,
+  employeeNavigation,
+  type NavItem,
+} from '@/components/layout/Sidebar/sidebar.config';
 
 interface User {
   _id: string;
@@ -25,12 +31,20 @@ interface Page {
   category?: string;
 }
 
+interface PermissionRecord {
+  _id: string;
+  module: string;
+  action: string;
+  category?: string;
+  description?: string;
+}
+
 // Extract all pages from navigation
 const getAllPagesFromNavigation = (navItems: NavItem[]): Page[] => {
   const pages: Page[] = [];
-  
+
   const extractPages = (items: NavItem[]) => {
-    items.forEach(item => {
+    items.forEach((item) => {
       if (item.children) {
         extractPages(item.children);
       } else {
@@ -43,7 +57,7 @@ const getAllPagesFromNavigation = (navItems: NavItem[]): Page[] => {
       }
     });
   };
-  
+
   extractPages(navItems);
   return pages;
 };
@@ -60,35 +74,48 @@ const pagesByRole = {
 export default function ManageRolePagesActions() {
   const params = useParams();
   const router = useRouter();
-  const userId = params.userId as string;
   const targetUserId = params.targetUserId as string;
-
-  const getApiUrl = (path: string) => {
-    const envUrl = process.env.NEXT_PUBLIC_API_URL || '';
-    let base = envUrl.trim().replace(/\/+$/, '');
-    if (!base.endsWith('/api/v1')) {
-      base = base.endsWith('/api') ? `${base}/v1` : `${base}/api/v1`;
-    }
-    return `${base}/${path.replace(/^\/+/, '')}`;
-  };
 
   const [activeTab, setActiveTab] = useState<'pages' | 'actions' | 'api' | 'special'>('pages');
   const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
   const [user, setUser] = useState<User | null>(null);
+  const [allPermissions, setAllPermissions] = useState<PermissionRecord[]>([]);
   const [selectedPages, setSelectedPages] = useState<Set<string>>(new Set());
+  const [selectedPermissions, setSelectedPermissions] = useState<Set<string>>(new Set());
 
   useEffect(() => {
     const fetchData = async () => {
       try {
-        const token = getToken();
-        const response = await fetch(getApiUrl(`users/${targetUserId}`), {
-          headers: { 'Authorization': `Bearer ${token}` },
-        });
+        const [userRes, userPermsRes, allPermsRes] = await Promise.allSettled([
+          axiosInstance.get(`/users/${targetUserId}`),
+          axiosInstance.get(`/access-control/user-permissions/${targetUserId}`),
+          axiosInstance.get('/access-control/permissions/all'),
+        ]);
 
-        const userData = await response.json();
-        if (userData.success && userData.data) setUser(userData.data);
+        if (userRes.status === 'fulfilled' && userRes.value.data?.success && userRes.value.data?.data) {
+          setUser(userRes.value.data.data);
+        } else {
+          setUser(null);
+        }
+
+        if (userPermsRes.status === 'fulfilled' && userPermsRes.value.data?.success) {
+          const pd = userPermsRes.value.data.data || {};
+          const routes = Array.isArray(pd.grantedRoutes) ? pd.grantedRoutes : [];
+          const permIds = Array.isArray(pd.grantedPermissionIds) ? pd.grantedPermissionIds : [];
+          setSelectedPages(new Set(routes));
+          setSelectedPermissions(new Set(permIds));
+        }
+
+        if (allPermsRes.status === 'fulfilled' && allPermsRes.value.data?.success && Array.isArray(allPermsRes.value.data?.data)) {
+          setAllPermissions(allPermsRes.value.data.data);
+        } else {
+          setAllPermissions([]);
+        }
       } catch (error) {
         console.error('Error fetching data:', error);
+        setUser(null);
+        setAllPermissions([]);
       } finally {
         setLoading(false);
       }
@@ -97,26 +124,25 @@ export default function ManageRolePagesActions() {
     fetchData();
   }, [targetUserId]);
 
+  const togglePermissionId = (permId: string, checked: boolean) => {
+    const next = new Set(selectedPermissions);
+    if (checked) next.add(permId);
+    else next.delete(permId);
+    setSelectedPermissions(next);
+  };
+
   const handleSave = async () => {
+    setSaving(true);
     try {
-      const token = getToken();
-      const response = await fetch(getApiUrl('access-control/user-permissions'), {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'Authorization': `Bearer ${token}`,
-        },
-        body: JSON.stringify({
-          userId: targetUserId,
-          grantedPageIds: Array.from(selectedPages),
-          revokedPageIds: [],
-          grantedPermissionIds: [],
-          revokedPermissionIds: [],
-        }),
+      const response = await axiosInstance.post('/access-control/user-permissions', {
+        userId: targetUserId,
+        grantedPageIds: Array.from(selectedPages),
+        revokedPageIds: [],
+        grantedPermissionIds: Array.from(selectedPermissions),
+        revokedPermissionIds: [],
       });
 
-      const data = await response.json();
-      if (data.success || response.ok) {
+      if (response.data?.success) {
         alert('Permissions saved successfully');
         router.back();
       } else {
@@ -125,13 +151,42 @@ export default function ManageRolePagesActions() {
     } catch (error) {
       console.error('Error saving permissions:', error);
       alert('Failed to save permissions');
+    } finally {
+      setSaving(false);
     }
   };
 
   const handleReset = async () => {
-    // TODO: Implement reset to role defaults
-    alert('Reset to role defaults');
+    setSaving(true);
+    try {
+      await axiosInstance.post('/access-control/user-permissions', {
+        userId: targetUserId,
+        grantedPageIds: [],
+        revokedPageIds: [],
+        grantedPermissionIds: [],
+        revokedPermissionIds: [],
+      });
+      setSelectedPages(new Set());
+      setSelectedPermissions(new Set());
+      alert('Permissions reset to role defaults');
+    } catch (error) {
+      console.error('Error resetting permissions:', error);
+      alert('Failed to reset permissions');
+    } finally {
+      setSaving(false);
+    }
   };
+
+  const actionPermissions = allPermissions.filter((p) => !p.category || p.category === 'action');
+  const apiPermissions = allPermissions.filter((p) => p.category === 'api');
+  const specialPermissions = allPermissions.filter((p) => p.category === 'special');
+
+  const actionsByModule = actionPermissions.reduce<Record<string, PermissionRecord[]>>((acc, perm) => {
+    const mod = perm.module || 'General';
+    if (!acc[mod]) acc[mod] = [];
+    acc[mod].push(perm);
+    return acc;
+  }, {});
 
   if (loading) {
     return (
@@ -156,9 +211,10 @@ export default function ManageRolePagesActions() {
           Manage Role Pages & Actions
         </h1>
         <p className="mt-2 text-zinc-600 dark:text-zinc-400">
-          Manage pages, actions, and permissions for {user?.employeeDetails?.firstName && user?.employeeDetails?.lastName
+          Manage pages, actions, and permissions for{' '}
+          {user?.employeeDetails?.firstName && user?.employeeDetails?.lastName
             ? `${user.employeeDetails.firstName} ${user.employeeDetails.lastName}`
-            : 'this user'}
+            : user?.email || 'this user'}
         </p>
       </div>
 
@@ -175,7 +231,7 @@ export default function ManageRolePagesActions() {
           </div>
           <div>
             <span className="text-zinc-600 dark:text-zinc-400">Role:</span>
-            <span className="ml-2 text-zinc-900 dark:text-zinc-50 font-medium">{user?.role}</span>
+            <span className="ml-2 text-zinc-900 dark:text-zinc-50 font-medium">{user?.role || 'N/A'}</span>
           </div>
           <div>
             <span className="text-zinc-600 dark:text-zinc-400">Department:</span>
@@ -185,7 +241,7 @@ export default function ManageRolePagesActions() {
           </div>
           <div>
             <span className="text-zinc-600 dark:text-zinc-400">Email:</span>
-            <span className="ml-2 text-zinc-900 dark:text-zinc-50 font-medium">{user?.email}</span>
+            <span className="ml-2 text-zinc-900 dark:text-zinc-50 font-medium">{user?.email || 'N/A'}</span>
           </div>
         </div>
       </div>
@@ -228,7 +284,10 @@ export default function ManageRolePagesActions() {
                     </h4>
                     <div className="space-y-2 pl-4">
                       {pages.map((page) => (
-                        <label key={page._id} className="flex items-center gap-3 p-3 bg-zinc-50 dark:bg-zinc-900 rounded-lg cursor-pointer hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-colors">
+                        <label
+                          key={page._id}
+                          className="flex items-center gap-3 p-3 bg-zinc-50 dark:bg-zinc-900 rounded-lg cursor-pointer hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-colors"
+                        >
                           <input
                             type="checkbox"
                             checked={selectedPages.has(page._id)}
@@ -259,52 +318,92 @@ export default function ManageRolePagesActions() {
           {activeTab === 'actions' && (
             <div>
               <h3 className="text-lg font-semibold text-zinc-900 dark:text-zinc-50 mb-4">Actions Access</h3>
-              <div className="space-y-4">
-                {['Employees', 'Attendance', 'Payroll', 'Reports'].map((module) => (
-                  <div key={module} className="border border-zinc-200 dark:border-zinc-700 rounded-lg p-4">
-                    <h4 className="font-medium text-zinc-900 dark:text-zinc-50 mb-3">{module}</h4>
-                    <div className="grid grid-cols-5 gap-4 text-sm">
-                      {['View', 'Create', 'Edit', 'Delete', 'Export'].map((action) => (
-                        <label key={action} className="flex items-center gap-2">
-                          <input
-                            type="checkbox"
-                            className="w-4 h-4 text-[#94cb3d] border-zinc-300 rounded focus:ring-[#94cb3d]"
-                          />
-                          <span className="text-zinc-700 dark:text-zinc-300">{action}</span>
-                        </label>
-                      ))}
+              {Object.keys(actionsByModule).length === 0 ? (
+                <p className="text-sm text-zinc-500 dark:text-zinc-400 py-8 text-center">
+                  No action permissions configured in database
+                </p>
+              ) : (
+                <div className="space-y-4">
+                  {Object.entries(actionsByModule).map(([module, perms]) => (
+                    <div key={module} className="border border-zinc-200 dark:border-zinc-700 rounded-lg p-4">
+                      <h4 className="font-medium text-zinc-900 dark:text-zinc-50 mb-3">{module}</h4>
+                      <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-5 gap-4 text-sm">
+                        {perms.map((perm) => (
+                          <label key={perm._id} className="flex items-center gap-2 cursor-pointer">
+                            <input
+                              type="checkbox"
+                              checked={selectedPermissions.has(perm._id)}
+                              onChange={(e) => togglePermissionId(perm._id, e.target.checked)}
+                              className="w-4 h-4 text-[#94cb3d] border-zinc-300 rounded focus:ring-[#94cb3d]"
+                            />
+                            <span className="text-zinc-700 dark:text-zinc-300">{perm.action}</span>
+                          </label>
+                        ))}
+                      </div>
                     </div>
-                  </div>
-                ))}
-              </div>
+                  ))}
+                </div>
+              )}
             </div>
           )}
 
           {activeTab === 'api' && (
             <div>
               <h3 className="text-lg font-semibold text-zinc-900 dark:text-zinc-50 mb-4">API Access</h3>
-              <div className="space-y-2">
-                {['GET /employees', 'POST /employees', 'PUT /employees/:id', 'DELETE /employees/:id'].map((api) => (
-                  <label key={api} className="flex items-center gap-3 p-3 bg-zinc-50 dark:bg-zinc-900 rounded-lg cursor-pointer hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-colors">
-                    <input type="checkbox" className="w-4 h-4 text-[#94cb3d] border-zinc-300 rounded focus:ring-[#94cb3d]" />
-                    <code className="text-sm text-zinc-900 dark:text-zinc-50">{api}</code>
-                  </label>
-                ))}
-              </div>
+              {apiPermissions.length === 0 ? (
+                <p className="text-sm text-zinc-500 dark:text-zinc-400 py-8 text-center">
+                  No API permissions configured in database
+                </p>
+              ) : (
+                <div className="space-y-2">
+                  {apiPermissions.map((perm) => (
+                    <label
+                      key={perm._id}
+                      className="flex items-center gap-3 p-3 bg-zinc-50 dark:bg-zinc-900 rounded-lg cursor-pointer hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-colors"
+                    >
+                      <input
+                        type="checkbox"
+                        checked={selectedPermissions.has(perm._id)}
+                        onChange={(e) => togglePermissionId(perm._id, e.target.checked)}
+                        className="w-4 h-4 text-[#94cb3d] border-zinc-300 rounded focus:ring-[#94cb3d]"
+                      />
+                      <code className="text-sm text-zinc-900 dark:text-zinc-50">
+                        {perm.module} {perm.action}
+                      </code>
+                    </label>
+                  ))}
+                </div>
+              )}
             </div>
           )}
 
           {activeTab === 'special' && (
             <div>
               <h3 className="text-lg font-semibold text-zinc-900 dark:text-zinc-50 mb-4">Special Permissions</h3>
-              <div className="space-y-2">
-                {['Approve Leave', 'Approve Payroll', 'Export Reports', 'Change Settings', 'Delete Users', 'Assign Roles'].map((perm) => (
-                  <label key={perm} className="flex items-center gap-3 p-3 bg-zinc-50 dark:bg-zinc-900 rounded-lg cursor-pointer hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-colors">
-                    <input type="checkbox" className="w-4 h-4 text-[#94cb3d] border-zinc-300 rounded focus:ring-[#94cb3d]" />
-                    <span className="text-sm text-zinc-900 dark:text-zinc-50">{perm}</span>
-                  </label>
-                ))}
-              </div>
+              {specialPermissions.length === 0 ? (
+                <p className="text-sm text-zinc-500 dark:text-zinc-400 py-8 text-center">
+                  No special permissions configured in database
+                </p>
+              ) : (
+                <div className="space-y-2">
+                  {specialPermissions.map((perm) => (
+                    <label
+                      key={perm._id}
+                      className="flex items-center gap-3 p-3 bg-zinc-50 dark:bg-zinc-900 rounded-lg cursor-pointer hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-colors"
+                    >
+                      <input
+                        type="checkbox"
+                        checked={selectedPermissions.has(perm._id)}
+                        onChange={(e) => togglePermissionId(perm._id, e.target.checked)}
+                        className="w-4 h-4 text-[#94cb3d] border-zinc-300 rounded focus:ring-[#94cb3d]"
+                      />
+                      <span className="text-sm text-zinc-900 dark:text-zinc-50">
+                        {perm.description || `${perm.module}: ${perm.action}`}
+                      </span>
+                    </label>
+                  ))}
+                </div>
+              )}
             </div>
           )}
         </div>
@@ -313,7 +412,8 @@ export default function ManageRolePagesActions() {
         <div className="border-t border-zinc-200 dark:border-zinc-700 p-6 flex gap-3 justify-end">
           <button
             onClick={handleReset}
-            className="px-4 py-2 bg-zinc-200 dark:bg-zinc-700 text-zinc-700 dark:text-zinc-300 rounded-md hover:bg-zinc-300 dark:hover:bg-zinc-600 transition-colors"
+            disabled={saving}
+            className="px-4 py-2 bg-zinc-200 dark:bg-zinc-700 text-zinc-700 dark:text-zinc-300 rounded-md hover:bg-zinc-300 dark:hover:bg-zinc-600 transition-colors disabled:opacity-50"
           >
             Reset to Role Default
           </button>
@@ -325,9 +425,10 @@ export default function ManageRolePagesActions() {
           </button>
           <button
             onClick={handleSave}
-            className="px-4 py-2 bg-[#94cb3d] text-white rounded-md hover:bg-[#7ab52f] transition-colors"
+            disabled={saving}
+            className="px-4 py-2 bg-[#94cb3d] text-white rounded-md hover:bg-[#7ab52f] transition-colors disabled:opacity-50"
           >
-            Save Changes
+            {saving ? 'Saving...' : 'Save Changes'}
           </button>
         </div>
       </div>
